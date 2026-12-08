@@ -17,6 +17,20 @@ final class ColorSizeControlsTests: XCTestCase {
     }
 
     @MainActor
+    func testNonLatinInputSwapsColorsByPhysicalKey() throws {
+        let state = ToolState()
+        let canvas = CanvasView(canvas: Canvas(), toolState: state)
+        state.primaryColor = .red
+        state.secondaryColor = .blue
+
+        // Korean 2-Set types "ㅌ" on the X key (kVK_ANSI_X).
+        canvas.keyDown(with: try keyEvent("ㅌ", keyCode: 7))
+
+        XCTAssertEqual(state.primaryColor, .blue)
+        XCTAssertEqual(state.secondaryColor, .red)
+    }
+
+    @MainActor
     func testSizeShortcutsStepAndClampAtOneAndOneHundred() throws {
         let state = ToolState()
         let canvas = CanvasView(canvas: Canvas(), toolState: state)
@@ -107,9 +121,9 @@ final class ColorSizeControlsTests: XCTestCase {
         }
     }
 
-    private func keyEvent(_ key: String) throws -> NSEvent {
+    private func keyEvent(_ key: String, keyCode: UInt16 = 0) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                       timestamp: 0, windowNumber: 0, context: nil, characters: key,
-                                      charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0))
+                                      charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode))
     }
 }

@@ -87,6 +87,19 @@ final class TextToolTests: XCTestCase {
     }
 
     @MainActor
+    func testOpenDraftTypesHangulInsteadOfSwitchingTools() throws {
+        let fixture = try Fixture()
+        try fixture.click(at: CGPoint(x: 20, y: 18))
+        let emptyDraft = try fixture.render().tiffRepresentation
+
+        // Korean 2-Set types "ㅠ" on the B key; the draft keeps it instead of selecting the brush.
+        try fixture.type("ㅠ", keyCode: 11)
+
+        XCTAssertTrue(fixture.state.currentTool is TextTool)
+        XCTAssertNotEqual(try fixture.render().tiffRepresentation, emptyDraft)
+    }
+
+    @MainActor
     func testSpaceSeparatesBothWordsInTheCommittedLine() throws {
         let fixture = try Fixture()
         let point = CGPoint(x: 20, y: 18)

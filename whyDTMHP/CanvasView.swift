@@ -141,8 +141,7 @@ class CanvasView: NSView {
         }
         if toolState.currentTool?.keyDown(event, toolContext) == true { return }
         if event.modifierFlags.intersection(reserved).isEmpty,
-           let key = event.charactersIgnoringModifiers, key.count == 1,
-           let character = key.first,
+           let character = event.shortcutCharacter,
            toolState.applyColorSizeShortcut(character) || toolState.select(key: character) {
             return
         }
