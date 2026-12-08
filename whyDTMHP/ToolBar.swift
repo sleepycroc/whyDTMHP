@@ -104,9 +104,11 @@ final class ToolButton: NSButton {
         background.setFill()
         dirtyRect.fill()
         if let image = symbol?.withSymbolConfiguration(.init(paletteColors: [foreground])) {
-            image.draw(at: NSPoint(x: (bounds.width - image.size.width) / 2,
-                                   y: (bounds.height - image.size.height) / 2),
-                       from: .zero, operation: .sourceOver, fraction: 1)
+            // NSButton is flipped; respectFlipped keeps the symbol upright.
+            let origin = NSPoint(x: (bounds.width - image.size.width) / 2,
+                                 y: (bounds.height - image.size.height) / 2)
+            image.draw(in: NSRect(origin: origin, size: image.size), from: .zero, operation: .sourceOver,
+                       fraction: 1, respectFlipped: true, hints: nil)
         }
     }
 }
