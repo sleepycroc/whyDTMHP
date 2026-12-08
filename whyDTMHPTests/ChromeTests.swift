@@ -50,6 +50,36 @@ final class ChromeTests: XCTestCase {
     }
 
     @MainActor
+    func testAllTenToolsAndOptionsAreVisibleAtMinimumWindowSize() throws {
+        let document = DrawingDocument()
+        document.makeWindowControllers()
+        defer { document.close() }
+        let window = try XCTUnwrap(document.windowControllers.first?.window)
+        let tools = "pbelrogimt".map(StrokeProbe.init)
+        let options = NSView(frame: NSRect(x: 0, y: 0, width: 28, height: 28))
+        let lastTool = try XCTUnwrap(tools.last)
+        lastTool.options = options
+        let state = ToolState(registry: ToolRegistry(tools: tools))
+        state.select(key: lastTool.key)
+        let view = DocumentView(canvas: document.canvas, toolState: state)
+        window.contentView = view
+
+        window.setContentSize(window.contentMinSize)
+        view.layoutSubtreeIfNeeded()
+
+        let toolbar = try XCTUnwrap(view.subviews.compactMap { $0 as? ToolBar }.first)
+        let buttons = toolbar.subviews.compactMap { $0 as? ToolButton }
+        XCTAssertEqual(buttons.count, 10)
+        for button in buttons {
+            XCTAssertFalse(button.frame.isEmpty)
+            XCTAssertTrue(toolbar.visibleRect.contains(button.frame), "Tool \(button.tool.key) is clipped")
+        }
+        XCTAssertTrue(options.superview === toolbar)
+        XCTAssertFalse(options.frame.isEmpty)
+        XCTAssertTrue(toolbar.visibleRect.contains(options.frame), "Tool options are clipped")
+    }
+
+    @MainActor
     func testResizedWindowFillsWorkspaceWithoutResizingBitmap() throws {
         let document = DrawingDocument()
         document.makeWindowControllers()
@@ -84,6 +114,12 @@ final class ChromeTests: XCTestCase {
         let composed = try render(view, rect: view.bounds)
         XCTAssertEqual(try rgba(composed, x: toolbarPixels.pixelsWide - 1, y: composed.pixelsHigh / 2), vertical,
                        "The divider stays visible next to the canvas in the composed window")
+        // The flat surfaces should be Chrome white. Exclude separators and the status controls
+        // (drawing color swatches and anti-aliased text).
+        try assertFlatSurface(toolbarPixels, columns: 0..<(toolbarPixels.pixelsWide - 1), rows: 0..<toolbarPixels.pixelsHigh)
+        let statusScale = CGFloat(statusPixels.pixelsWide) / statusBar.bounds.width
+        let paletteStart = Int((Chrome.paletteStart * statusScale).rounded(.up))
+        try assertFlatSurface(statusPixels, columns: paletteStart..<statusPixels.pixelsWide, rows: 1..<statusPixels.pixelsHigh)
     }
 
     @MainActor
@@ -103,6 +139,18 @@ final class ChromeTests: XCTestCase {
         let pixel = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
         return [pixel.redComponent, pixel.greenComponent, pixel.blueComponent, pixel.alphaComponent]
             .map { Int(($0 * 255).rounded()) }
+    }
+
+    private func assertFlatSurface(_ bitmap: NSBitmapImageRep, columns: Range<Int>, rows: Range<Int>) throws {
+        for y in rows {
+            for x in columns {
+                let pixel = try rgba(bitmap, x: x, y: y)
+                if pixel != [255, 255, 255, 255] {
+                    XCTFail("Non-Chrome surface pixel at (\(x), \(y)): \(pixel)")
+                    return
+                }
+            }
+        }
     }
 
     private func hasInk(_ bitmap: NSBitmapImageRep, lighterThanBackground: Bool) throws -> Bool {

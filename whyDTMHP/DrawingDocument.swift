@@ -22,7 +22,7 @@ final class DrawingDocument: NSDocument {
             backing: .buffered,
             defer: false
         )
-        window.contentMinSize = NSSize(width: 280, height: 160)
+        window.contentMinSize = Chrome.minimumContentSize
         window.contentView = view
         window.initialFirstResponder = view.canvasView
         window.center()
