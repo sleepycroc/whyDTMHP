@@ -120,7 +120,7 @@ final class RectangleSelectionTool: Tool {
         guard writeSelection(to: pasteboard, from: context.canvas) else { return }
         if case let .floating(pixels) = selection {
             // Copy accepts the floating move without deselecting its destination.
-            pixels.commit(to: context.canvas)
+            pixels.commit(to: context.canvas, actionName: name)
             let rect = pixels.rect.intersection(context.canvas.bounds)
             show(rect.isEmpty ? nil : .marquee(rect))
         }
@@ -165,7 +165,7 @@ final class RectangleSelectionTool: Tool {
     }
 
     private func finish(in canvas: Canvas) {
-        if case let .floating(pixels) = selection { pixels.commit(to: canvas) }
+        if case let .floating(pixels) = selection { pixels.commit(to: canvas, actionName: name) }
         gesture = nil
         show(nil)
     }

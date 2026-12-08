@@ -55,6 +55,39 @@ final class RectangleSelectionTests: XCTestCase {
     }
 
     @MainActor
+    func testFarMoveThenCopyUndoesBothEndpointsAndPreservesEarlierEdit() throws {
+        let fixture = try Fixture(size: CGSize(width: 3200, height: 2000))
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let source = CGRect(x: 5, y: 5, width: 2, height: 2)
+        let destination = CGRect(x: 3005, y: 1805, width: 2, height: 2)
+        fixture.canvas.edit(dirtyRect: destination) {
+            $0.setFillColor(gray: 0, alpha: 1)
+            $0.fill(destination)
+        }
+        let before = fixture.canvas.image
+        try fixture.drag(from: source.origin, to: CGPoint(x: 6, y: 6))
+        try fixture.drag(from: source.origin, to: destination.origin)
+
+        fixture.tool.copy(to: pasteboard, fixture.view.toolContext)
+        XCTAssertEqual(try pixel(fixture.canvas.image, 3006, 1806), red)
+        XCTAssertTrue(fixture.undo.canUndo, "Moving four pixels must not exceed the history cap")
+        fixture.undo.undo()
+
+        for rect in [source, destination] {
+            for x in Int(rect.minX)..<Int(rect.maxX) {
+                for y in Int(rect.minY)..<Int(rect.maxY) {
+                    XCTAssertEqual(try pixel(fixture.canvas.image, x, y), try pixel(before, x, y))
+                }
+            }
+        }
+        XCTAssertTrue(fixture.undo.canUndo, "The earlier paint edit must still be available")
+        fixture.undo.undo()
+        XCTAssertEqual(try pixel(fixture.canvas.image, 3005, 1805), white)
+        XCTAssertFalse(fixture.undo.canUndo)
+    }
+
+    @MainActor
     func testCutCopiesBeforeClearingAndUndoRestoresOnlyOneEdit() throws {
         let fixture = try Fixture()
         let pasteboard = NSPasteboard.withUniqueName()
@@ -158,7 +191,8 @@ final class RectangleSelectionTests: XCTestCase {
         let view: CanvasView
         var canvas: Canvas { document.canvas }
 
-        init(tools: [any Tool] = ToolRegistry.all.filter { $0 is RectangleSelectionTool }) throws {
+        init(tools: [any Tool] = ToolRegistry.all.filter { $0 is RectangleSelectionTool },
+             size: CGSize = CGSize(width: 64, height: 40)) throws {
             state = ToolState(registry: ToolRegistry(tools: tools))
             tool = try XCTUnwrap(tools.compactMap { $0 as? RectangleSelectionTool }.first)
             let manager = try XCTUnwrap(document.undoManager)
@@ -166,8 +200,7 @@ final class RectangleSelectionTests: XCTestCase {
             let canvas = document.canvas
             manager.disableUndoRegistration()
             defer { manager.enableUndoRegistration() }
-            try canvas.resize(to: CGSize(width: 64, height: 40), anchor: .topLeft,
-                              fill: CGColor(gray: 1, alpha: 1))
+            try canvas.resize(to: size, anchor: .topLeft, fill: CGColor(gray: 1, alpha: 1))
             let patch = CGRect(x: 6, y: 6, width: 1, height: 2)
             canvas.edit(dirtyRect: patch) {
                 $0.setFillColor(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).cgColor)

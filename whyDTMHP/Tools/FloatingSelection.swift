@@ -15,17 +15,20 @@ struct FloatingSelection {
     }
 
     @MainActor
-    func commit(to canvas: Canvas) {
+    func commit(to canvas: Canvas, actionName: String) {
         if lift?.rect == rect { return }
-        let destination = rect.intersection(canvas.bounds)
-        let dirty = lift.map { $0.rect.intersection(canvas.bounds).union(destination) } ?? destination
-        canvas.edit(dirtyRect: dirty) { context in
-            context.setBlendMode(.copy)
+        canvas.withEditGroup(name: actionName) {
             if let lift {
-                context.setFillColor(lift.color)
-                context.fill(lift.rect)
+                canvas.edit(dirtyRect: lift.rect) { context in
+                    context.setBlendMode(.copy)
+                    context.setFillColor(lift.color)
+                    context.fill(lift.rect)
+                }
             }
-            drawPixels(in: context)
+            canvas.edit(dirtyRect: rect) { context in
+                context.setBlendMode(.copy)
+                drawPixels(in: context)
+            }
         }
     }
 
