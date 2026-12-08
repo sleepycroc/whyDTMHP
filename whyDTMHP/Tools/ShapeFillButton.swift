@@ -25,7 +25,8 @@ final class ShapeFillButton: NSButton {
 
     override func draw(_ dirtyRect: NSRect) {
         Chrome.surface.setFill()
-        dirtyRect.fill()
+        // Views no longer clip by default, so dirtyRect can cover the whole tool bar.
+        bounds.fill()
         let glyph = NSRect(x: bounds.midX - 6, y: bounds.midY - 6, width: 12, height: 12)
         Chrome.ink.setFill()
         glyph.fill()
