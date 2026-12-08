@@ -8,6 +8,8 @@ final class StatusBar: NSView {
     private let secondaryWell = StatusColorWell(label: "Secondary color")
     private let paletteButtons = ColorPalette.entries.map { PaletteButton(name: $0.name, color: $0.color) }
     private var observations: [AnyCancellable] = []
+    /// Modifier keys of the click that triggered a palette action; replaceable so tests can drive Option-click.
+    var currentModifierFlags: () -> NSEvent.ModifierFlags = { NSApp.currentEvent?.modifierFlags ?? [] }
 
     init(state: ToolState) {
         self.state = state
@@ -82,7 +84,7 @@ final class StatusBar: NSView {
     }
 
     @objc private func selectPaletteColor(_ sender: PaletteButton) {
-        if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
+        if currentModifierFlags().contains(.option) {
             state.secondaryColor = sender.color
         } else {
             state.primaryColor = sender.color

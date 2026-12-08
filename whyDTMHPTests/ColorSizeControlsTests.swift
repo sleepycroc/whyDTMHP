@@ -64,6 +64,49 @@ final class ColorSizeControlsTests: XCTestCase {
         XCTAssertEqual(renderedColors.count, 16)
     }
 
+    @MainActor
+    func testPaletteClickSetsPrimaryAndOptionClickSetsSecondary() throws {
+        let state = ToolState()
+        let status = StatusBar(state: state)
+        let buttons = status.paletteSlot.subviews.compactMap { $0 as? PaletteButton }
+        let red = try XCTUnwrap(buttons.first { $0.accessibilityLabel() == "Red" })
+        let teal = try XCTUnwrap(buttons.first { $0.accessibilityLabel() == "Teal" })
+        let secondary = state.secondaryColor
+
+        red.performClick(nil)
+        XCTAssertEqual(state.primaryColor, red.color)
+        XCTAssertEqual(state.secondaryColor, secondary, "A plain click leaves the secondary color alone")
+
+        status.currentModifierFlags = { [.option] }
+        teal.performClick(nil)
+        XCTAssertEqual(state.secondaryColor, teal.color)
+        XCTAssertEqual(state.primaryColor, red.color, "Option-click leaves the primary color alone")
+    }
+
+    @MainActor
+    func testEachColorWellActivatesThePanelAndEditsOnlyItsOwnColor() throws {
+        let state = ToolState()
+        let status = StatusBar(state: state)
+        let wells = status.subviews.compactMap { $0 as? StatusColorWell }
+        XCTAssertEqual(wells.count, 2)
+        defer { wells.forEach { $0.deactivate() } }
+
+        for (index, edited) in [NSColor.systemGreen, NSColor.systemPurple].enumerated() {
+            let well = wells[index]
+            let untouched = index == 0 ? state.secondaryColor : state.primaryColor
+            XCTAssertTrue(well.accessibilityPerformPress())
+            XCTAssertTrue(well.isActive, "Pressing the well hands it the shared color panel")
+            XCTAssertFalse(wells[1 - index].isActive)
+
+            // The color panel reports an edit by setting the active well's color and sending its action.
+            well.color = edited
+            XCTAssertTrue(well.sendAction(well.action, to: well.target))
+            XCTAssertEqual(index == 0 ? state.primaryColor : state.secondaryColor, edited)
+            XCTAssertEqual(index == 0 ? state.secondaryColor : state.primaryColor, untouched)
+            well.deactivate()
+        }
+    }
+
     private func keyEvent(_ key: String) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                       timestamp: 0, windowNumber: 0, context: nil, characters: key,
