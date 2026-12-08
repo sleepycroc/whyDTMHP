@@ -26,6 +26,9 @@ enum AppMenus {
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 
+        let image = addMenu("Image", to: mainMenu)
+        image.addItem(withTitle: "Canvas Size…", action: #selector(DrawingDocument.resizeCanvas(_:)), keyEquivalent: "")
+
         let view = addMenu("View", to: mainMenu)
         let fullScreen = view.addItem(
             withTitle: "Enter Full Screen",

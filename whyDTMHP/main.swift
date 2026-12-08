@@ -2,6 +2,6 @@ import AppKit
 
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
+let documents = DrawingDocumentController()
 AppMenus.install(on: app)
-_ = NSDocumentController.shared
-app.run()
+withExtendedLifetime(documents) { app.run() }

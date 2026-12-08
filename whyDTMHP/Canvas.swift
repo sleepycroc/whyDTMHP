@@ -2,6 +2,9 @@ import CoreGraphics
 
 @MainActor
 final class Canvas {
+    static let defaultSize = CGSize(width: 800, height: 600)
+    static let white = CGColor(gray: 1, alpha: 1)
+
     enum ResizeAnchor {
         case topLeft
     }
@@ -23,11 +26,11 @@ final class Canvas {
     var onInvalidate: ((_ rect: CGRect) -> Void)?
 
     init() {
-        guard let bitmap = try? Self.makeBitmap(size: CGSize(width: 800, height: 600)) else {
+        guard let bitmap = try? Self.makeBitmap(size: Self.defaultSize) else {
             preconditionFailure("Cannot allocate the default canvas")
         }
         self.bitmap = bitmap
-        bitmap.setFillColor(gray: 1, alpha: 1)
+        bitmap.setFillColor(Self.white)
         bitmap.fill(bounds)
     }
 
