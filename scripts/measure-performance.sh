@@ -32,4 +32,7 @@ app="$derived_data/Build/Products/Release/whyDTMHP.app"
 bundle_size="$(du -sk "$app")"
 printf 'bundle_allocated_kib=%s\n' "${bundle_size%%[[:space:]]*}"
 printf 'stripped_binary_bytes=%s\n' "$(stat -f %z "$app/Contents/MacOS/whyDTMHP")"
+xcrun swiftc -O -parse-as-library -o "$scratch/undo-snapshot" \
+    whyDTMHP/HistoryBitmap.swift "$package/UndoSnapshot/UndoSnapshot.swift" >&2
+"$scratch/undo-snapshot"
 exec "$tool_dir/measure-performance" "$app"
