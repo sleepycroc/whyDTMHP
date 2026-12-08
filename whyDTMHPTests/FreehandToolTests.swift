@@ -116,7 +116,7 @@ final class FreehandToolTests: XCTestCase {
         toolbar.layoutSubtreeIfNeeded()
         var selectedMasks: Set<[Bool]> = []
 
-        for key in ["p", "b", "e"] {
+        for (key, expectedName) in [("b", "Brush"), ("e", "Eraser"), ("p", "Pencil")] {
             let keyboard = try XCTUnwrap(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                 windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
@@ -124,7 +124,7 @@ final class FreehandToolTests: XCTestCase {
             ))
             view.keyDown(with: keyboard)
             let buttons = toolbar.subviews.compactMap { $0 as? ToolButton }
-            let selected = try XCTUnwrap(buttons.first(where: { String($0.tool.key) == key }))
+            let selected = try XCTUnwrap(buttons.first(where: { $0.tool.name == expectedName }))
             for button in buttons where "pbe".contains(button.tool.key) {
                 let bitmap = try render(button, rect: button.bounds)
                 let inverted = button === selected
