@@ -25,7 +25,7 @@ final class RectangleSelectionTool: Tool {
 
     private enum Gesture {
         case marquee(anchor: CGPoint)
-        case move(anchor: CGPoint, origin: CGPoint)
+        case move(anchor: CGPoint, initial: Selection)
     }
 
     let key: Character = "m"
@@ -45,7 +45,7 @@ final class RectangleSelectionTool: Tool {
         connect(context)
         let anchor = pixel(at: event.point)
         if let selection, selection.rect.contains(anchor) {
-            gesture = .move(anchor: anchor, origin: selection.rect.origin)
+            gesture = .move(anchor: anchor, initial: selection)
         } else {
             finish(in: context.canvas)
             gesture = .marquee(anchor: anchor)
@@ -60,8 +60,9 @@ final class RectangleSelectionTool: Tool {
             let rect = CGRect(x: min(anchor.x, point.x), y: min(anchor.y, point.y),
                               width: abs(point.x - anchor.x) + 1, height: abs(point.y - anchor.y) + 1)
             show(point == anchor ? nil : .marquee(rect.intersection(context.canvas.bounds)))
-        case let .move(anchor, origin):
+        case let .move(anchor, initial):
             guard let selection else { return }
+            let origin = initial.rect.origin
             let destination = CGPoint(x: origin.x + point.x - anchor.x, y: origin.y + point.y - anchor.y)
             guard destination != selection.rect.origin else { return }
             var pixels: FloatingSelection
@@ -85,6 +86,17 @@ final class RectangleSelectionTool: Tool {
     func mouseUp(_ event: ToolEvent, _ context: ToolContext) {
         mouseDragged(event, context)
         gesture = nil
+    }
+
+    func cancelGesture(_ context: ToolContext) {
+        guard let gesture else { return }
+        self.gesture = nil
+        switch gesture {
+        case .marquee:
+            show(nil)
+        case let .move(_, initial):
+            show(initial)
+        }
     }
 
     func keyDown(_ event: NSEvent, _ context: ToolContext) -> Bool {

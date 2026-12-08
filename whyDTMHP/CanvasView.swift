@@ -30,10 +30,7 @@ class CanvasView: NSView {
         self.toolState = toolState
         super.init(frame: canvas.bounds)
         clipsToBounds = true
-        canvas.onInvalidate = { [weak self] rect in
-            guard let self else { return }
-            setNeedsDisplay(rect.applying(viewport.bitmapToView))
-        }
+        canvas.onInvalidate = { [weak self] in self?.invalidateBitmapRect($0) }
         selectionObservation = toolState.$currentTool.sink { [weak self] _ in
             self?.needsDisplay = true
         }
@@ -54,11 +51,15 @@ class CanvasView: NSView {
             invalidateOverlay: { [weak self] in self?.needsDisplay = true },
             invalidateOverlayRect: { [weak self] rect in
                 guard let self else { return }
-                let visible = rect.intersection(self.canvas.bounds).intersection(self.bounds)
-                // The bitmap and view currently share the same top-left coordinates.
-                if !visible.isEmpty { self.setNeedsDisplay(visible) }
+                invalidateBitmapRect(rect.intersection(canvas.bounds))
             }
         )
+    }
+
+    private func invalidateBitmapRect(_ rect: CGRect) {
+        guard !rect.isEmpty else { return }
+        let visible = rect.applying(viewport.bitmapToView).intersection(bounds)
+        if !visible.isEmpty { setNeedsDisplay(visible) }
     }
 
     /// Takes a view-local point and returns an unclamped, top-left bitmap point.

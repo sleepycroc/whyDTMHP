@@ -126,17 +126,13 @@ final class RectangleSelectionTests: XCTestCase {
         let fixture = try Fixture()
         try fixture.movePatch()
         let bounds = fixture.view.bounds
-        let window = NSWindow(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = fixture.view
-        let bitmap = try XCTUnwrap(fixture.view.bitmapImageRepForCachingDisplay(in: bounds))
-
-        fixture.view.cacheDisplay(in: bounds, to: bitmap)
+        let window = fixture.hostWindow()
+        let bitmap = try fixture.render()
 
         let scale = bitmap.pixelsWide / Int(bounds.width)
         XCTAssertEqual(try rgba(bitmap, 6 * scale, 6 * scale), black)
-        let redPixel = try rgba(bitmap, 26 * scale, 14 * scale)
+        XCTAssertRed(try rgba(bitmap, 26 * scale, 14 * scale))
         let bluePixel = try rgba(bitmap, 26 * scale, 15 * scale)
-        XCTAssertGreaterThan(redPixel[0] - max(redPixel[1], redPixel[2]), 100)
         XCTAssertGreaterThan(bluePixel[2] - max(bluePixel[0], bluePixel[1]), 100)
         let edge = try (25..<37).map { try rgba(bitmap, $0 * scale, 13 * scale) }
         XCTAssertEqual(Set(edge), [black, white])
@@ -147,9 +143,13 @@ final class RectangleSelectionTests: XCTestCase {
     private let red = [255, 0, 0, 255]
     private let blue = [0, 0, 255, 255]
     private let black = [0, 0, 0, 255]
-    private let white = [255, 255, 255, 255]
+    let white = [255, 255, 255, 255]
 
-    private func key(_ key: Character) throws -> NSEvent {
+    func XCTAssertRed(_ pixel: [Int], file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertGreaterThan(pixel[0] - max(pixel[1], pixel[2]), 100, file: file, line: line)
+    }
+
+    func key(_ key: Character) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: 0, context: nil, characters: String(key), charactersIgnoringModifiers: String(key),
@@ -176,14 +176,14 @@ final class RectangleSelectionTests: XCTestCase {
         return bytes.map(Int.init)
     }
 
-    private func rgba(_ bitmap: NSBitmapImageRep, _ x: Int, _ y: Int) throws -> [Int] {
+    func rgba(_ bitmap: NSBitmapImageRep, _ x: Int, _ y: Int) throws -> [Int] {
         let color = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
         return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
             .map { Int(($0 * 255).rounded()) }
     }
 
     @MainActor
-    private final class Fixture {
+    final class Fixture {
         let document = DrawingDocument()
         let state: ToolState
         let tool: RectangleSelectionTool
@@ -218,9 +218,30 @@ final class RectangleSelectionTests: XCTestCase {
         }
 
         func drag(from start: CGPoint, to end: CGPoint) throws {
+            try beginDrag(from: start, to: end)
+            view.mouseUp(with: try mouse(.leftMouseUp, at: end))
+        }
+
+        func beginDrag(from start: CGPoint, to end: CGPoint) throws {
             view.mouseDown(with: try mouse(.leftMouseDown, at: start))
             view.mouseDragged(with: try mouse(.leftMouseDragged, at: end))
+        }
+
+        func finishDrag(at end: CGPoint) throws {
+            view.mouseDragged(with: try mouse(.leftMouseDragged, at: end))
             view.mouseUp(with: try mouse(.leftMouseUp, at: end))
+        }
+
+        func render() throws -> NSBitmapImageRep {
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            return bitmap
+        }
+
+        func hostWindow() -> NSWindow {
+            let window = NSWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = view
+            return window
         }
 
         private func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws -> NSEvent {
