@@ -28,7 +28,7 @@ final class ImageTransferHistoryTests: XCTestCase {
     }
 
     @MainActor
-    func testOverBudgetPasteAndDropEachShowRefusalAndPreserveBitmapAndHistory() throws {
+    func testOverBudgetPasteAndDropEachShowRefusalAndPreserveBitmapAndHistory() async throws {
         // Two independent opaque noise images have more than 32 MiB of RGB data alone.
         let size = CGSize(width: 2880, height: 2200)
         let baseline = try noise(size, seed: 0x5B7258F2)
@@ -47,7 +47,8 @@ final class ImageTransferHistoryTests: XCTestCase {
 
             XCTAssertTrue(try pixels(fixture.canvas.image) == withStroke, "\(transfer) must not modify the bitmap")
             XCTAssertTrue(fixture.undo.canUndo)
-            wait(for: [shown], timeout: 2)
+            let result = await XCTWaiter.fulfillment(of: [shown], timeout: 2)
+            XCTAssertEqual(result, .completed, "\(transfer) must show the refusal sheet")
             let alert = try XCTUnwrap(fixture.window.attachedSheet)
             XCTAssertEqual(alert.defaultButtonCell?.title, "OK")
             fixture.window.endSheet(alert)
