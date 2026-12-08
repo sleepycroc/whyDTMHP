@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 enum MeasurementError: LocalizedError {
     case invalidArguments, appAlreadyRunning, windowServerUnavailable, noWindow(pid_t)
-    case fixture, processUsage(pid_t), processStillRunning(pid_t)
+    case fixture, timebaseUnavailable, processUsage(pid_t), processStillRunning(pid_t)
 
     var errorDescription: String? {
         switch self {
@@ -13,6 +13,7 @@ enum MeasurementError: LocalizedError {
         case .windowServerUnavailable: "Run the benchmark from a logged-in macOS GUI session."
         case .noWindow(let pid): "No on-screen document window found for PID \(pid) within 10 seconds."
         case .fixture: "Could not create the blank PNG fixture."
+        case .timebaseUnavailable: "Could not read the host Mach timebase."
         case .processUsage(let pid): "Could not read resource usage for PID \(pid)."
         case .processStillRunning(let pid): "PID \(pid) did not exit after cleanup."
         }
@@ -131,8 +132,9 @@ struct Benchmark {
     }
 
     private static func sampleIdle(ownedBy pid: pid_t) async throws {
+        let timebase = try MachTimebase.host()
         try await Task.sleep(for: .seconds(10))
-        let baseline = try resourceUsage(ownedBy: pid)
+        let baseline = try ProcessUsage.read(pid: pid)
         print("idle_footprint_bytes=\(baseline.footprintBytes)")
         let clock = ContinuousClock()
         let start = clock.now
@@ -140,27 +142,14 @@ struct Benchmark {
         var peak = 0.0
         for second in 1...30 {
             try await clock.sleep(until: start + .seconds(second))
-            let current = try resourceUsage(ownedBy: pid).cpu
-            let percent = current.percent(since: previous)
+            let current = try ProcessUsage.read(pid: pid).cpu
+            let percent = current.percent(since: previous, timebase: timebase)
             peak = max(peak, percent)
             print(String(format: "idle_cpu_sample_%02d_percent=%.6f", second, percent))
             previous = current
         }
-        print(String(format: "idle_cpu_mean_percent=%.6f", previous.percent(since: baseline.cpu)))
+        print(String(format: "idle_cpu_mean_percent=%.6f", previous.percent(since: baseline.cpu, timebase: timebase)))
         print(String(format: "idle_cpu_max_percent=%.6f", peak))
-    }
-
-    private static func resourceUsage(ownedBy pid: pid_t) throws -> (cpu: CPUSample, footprintBytes: UInt64) {
-        var usage = rusage_info_v0()
-        let status = withUnsafeMutablePointer(to: &usage) { pointer in
-            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                proc_pid_rusage(pid, RUSAGE_INFO_V0, $0)
-            }
-        }
-        guard status == 0 else { throw MeasurementError.processUsage(pid) }
-        return (CPUSample(wallNanoseconds: DispatchTime.now().uptimeNanoseconds,
-                          processNanoseconds: usage.ri_user_time + usage.ri_system_time),
-                usage.ri_phys_footprint)
     }
 
     private static func writeBlankPNG(to url: URL) throws {

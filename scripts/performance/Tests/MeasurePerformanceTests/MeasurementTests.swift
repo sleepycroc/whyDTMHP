@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import XCTest
 @testable import MeasurePerformance
 
@@ -18,11 +19,33 @@ final class MeasurementTests: XCTestCase {
         XCTAssertEqual(LaunchSamples(cold: 0.9, warm: [0.4, 0.1, 0.3, 0.2]).warmMedian, 0.25)
     }
 
-    func testCPUUsesCounterDeltasOverActualElapsedTime() {
-        let start = CPUSample(wallNanoseconds: 10_000, processNanoseconds: 1_000)
-        let end = CPUSample(wallNanoseconds: 12_000, processNanoseconds: 1_100)
-        XCTAssertEqual(end.percent(since: start), 5)
-        XCTAssertEqual(CPUSample(wallNanoseconds: 12_000, processNanoseconds: 1_000).percent(since: start), 0)
+    func testCPUConvertsTickDeltasBeforeDividingByElapsedNanoseconds() {
+        let timebase = MachTimebase(numerator: 125, denominator: 3)
+        let start = CPUSample(wallNanoseconds: 10_000, processTicks: 1_000)
+        let busy = CPUSample(wallNanoseconds: 12_500, processTicks: 1_060)
+        let idle = CPUSample(wallNanoseconds: 12_500, processTicks: 1_000)
+        XCTAssertEqual(busy.percent(since: start, timebase: timebase), 100, accuracy: 0.000001)
+        XCTAssertEqual(idle.percent(since: start, timebase: timebase), 0)
+    }
+
+    func testBusyChildMeasuresNearOneCore() throws {
+        let timebase = try MachTimebase.host()
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sh")
+        child.arguments = ["-c", "while :; do :; done"]
+        try child.run()
+        defer {
+            child.terminate()
+            child.waitUntilExit()
+        }
+
+        let start = try ProcessUsage.read(pid: child.processIdentifier).cpu
+        Thread.sleep(forTimeInterval: 2)
+        let end = try ProcessUsage.read(pid: child.processIdentifier).cpu
+        let percent = end.percent(since: start, timebase: timebase)
+        print(String(format: "Busy child: %.3f%% of one core (Mach timebase %u/%u)",
+                     percent, timebase.numerator, timebase.denominator))
+        XCTAssertTrue((80...110).contains(percent), "Expected near one core, measured \(percent)%")
     }
 
     private func window(id: CGWindowID, pid: pid_t, layer: Int) -> [String: Any] {
