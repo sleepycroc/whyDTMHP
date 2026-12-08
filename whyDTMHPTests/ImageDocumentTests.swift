@@ -103,15 +103,30 @@ final class ImageDocumentTests: XCTestCase {
     }
 
     @MainActor
-    func testWindowRendersOpenedPNGAtItsCanvasCoordinates() throws {
+    func testSmallOpenedPNGWindowFitsChromeAndRendersAtCanvasCoordinates() throws {
         let document = DrawingDocument()
-        try document.read(from: fixture(size: CGSize(width: 48, height: 32), type: .png), ofType: UTType.png.identifier)
+        let size = CGSize(width: 48, height: 32)
+        try document.read(from: fixture(size: size, type: .png), ofType: UTType.png.identifier)
         document.makeWindowControllers()
         defer { document.close() }
-        let view = try XCTUnwrap(document.windowControllers.first?.window?.contentView)
+        document.showWindows()
+        let window = try XCTUnwrap(document.windowControllers.first?.window)
+        let view = try XCTUnwrap(window.contentView as? DocumentView)
+        view.layoutSubtreeIfNeeded()
+        let openedSize = view.bounds.size
+        XCTAssertGreaterThanOrEqual(openedSize.width, window.contentMinSize.width)
+        XCTAssertGreaterThanOrEqual(openedSize.height, window.contentMinSize.height)
+        XCTAssertEqual(document.canvas.bounds.size, size)
 
-        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let status = try XCTUnwrap(view.subviews.compactMap { $0 as? StatusBar }.first)
+        XCTAssertEqual(status.visibleRect, status.bounds)
+        XCTAssertEqual(status.bounds.size, CGSize(width: openedSize.width, height: Chrome.statusBarHeight))
+        XCTAssertGreaterThanOrEqual(status.bounds.width, Chrome.paletteStart)
+
+        let imageRect = document.canvas.bounds
+        let canvasView = view.canvasView
+        let bitmap = try XCTUnwrap(canvasView.bitmapImageRepForCachingDisplay(in: imageRect))
+        canvasView.cacheDisplay(in: imageRect, to: bitmap)
 
         for (row, gray) in [(bitmap.pixelsHigh / 4, 0), (3 * bitmap.pixelsHigh / 4, 255)] {
             let color = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: row)?.usingColorSpace(.sRGB))
@@ -119,6 +134,25 @@ final class ImageDocumentTests: XCTestCase {
                 .map { Int(($0 * 255).rounded()) }
             XCTAssertEqual(rgba, [gray, gray, gray, 255])
         }
+
+        // Populate the same window using the existing document-view seam, without resizing it.
+        let tools = "pbelrogimt".map(StrokeProbe.init)
+        let options = NSView(frame: NSRect(x: 0, y: 0, width: 28, height: 56))
+        tools.first?.options = options
+        let populated = DocumentView(canvas: document.canvas, toolState: ToolState(registry: ToolRegistry(tools: tools)))
+        window.contentView = populated
+        populated.layoutSubtreeIfNeeded()
+        XCTAssertEqual(populated.bounds.size, openedSize)
+        let toolbar = try XCTUnwrap(populated.subviews.compactMap { $0 as? ToolBar }.first)
+        let buttons = toolbar.subviews.compactMap { $0 as? ToolButton }
+        XCTAssertEqual(buttons.count, 10)
+        for button in buttons {
+            XCTAssertFalse(button.frame.isEmpty)
+            XCTAssertTrue(toolbar.visibleRect.contains(button.frame), "Tool \(button.tool.key) is clipped on open")
+        }
+        XCTAssertTrue(options.superview === toolbar)
+        XCTAssertFalse(options.frame.isEmpty)
+        XCTAssertTrue(toolbar.visibleRect.contains(options.frame), "Tool options are clipped on open")
     }
 
     private func fixture(size: CGSize, type: UTType) throws -> Data {

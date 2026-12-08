@@ -21,7 +21,8 @@ enum Chrome {
     )
 
     static func contentSize(for bitmapSize: CGSize) -> CGSize {
-        CGSize(width: bitmapSize.width + toolBarWidth, height: bitmapSize.height + statusBarHeight)
+        CGSize(width: max(bitmapSize.width + toolBarWidth, minimumContentSize.width),
+               height: max(bitmapSize.height + statusBarHeight, minimumContentSize.height))
     }
 
     static func pixel(in view: NSView) -> NSSize {
