@@ -7,6 +7,12 @@ final class ToolState: ObservableObject {
         case outline, filled
     }
 
+    private enum SelectionTiming {
+        case immediate
+        case afterGesture((any Tool)?)
+    }
+
+    private var selectionTiming = SelectionTiming.immediate
     let registry: ToolRegistry
     @Published private(set) var currentTool: (any Tool)?
     @Published var primaryColor: NSColor = .black
@@ -24,7 +30,26 @@ final class ToolState: ObservableObject {
         guard let tool = registry.tools.first(where: { $0.key.lowercased() == key.lowercased() }) else {
             return false
         }
-        if currentTool !== tool { currentTool = tool }
+        switch selectionTiming {
+        case .immediate:
+            applySelection(tool)
+        case .afterGesture:
+            selectionTiming = .afterGesture(tool)
+        }
         return true
+    }
+
+    func beginGesture() {
+        selectionTiming = .afterGesture(nil)
+    }
+
+    func finishGesture() {
+        guard case let .afterGesture(tool) = selectionTiming else { return }
+        selectionTiming = .immediate
+        if let tool { applySelection(tool) }
+    }
+
+    private func applySelection(_ tool: any Tool) {
+        if currentTool !== tool { currentTool = tool }
     }
 }

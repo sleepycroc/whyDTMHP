@@ -57,6 +57,7 @@ final class CanvasView: NSView {
         guard gestureTool == nil, canvas.bounds.contains(input.point),
               let tool = toolState.currentTool else { return }
         gestureTool = tool
+        toolState.beginGesture()
         canvas.beginGroup(name: tool.name)
         tool.mouseDown(input, toolContext)
     }
@@ -80,6 +81,7 @@ final class CanvasView: NSView {
         guard gestureTool != nil else { return }
         gestureTool = nil
         canvas.endGroup()
+        toolState.finishGesture()
     }
 
     private func toolEvent(for event: NSEvent) -> ToolEvent {
