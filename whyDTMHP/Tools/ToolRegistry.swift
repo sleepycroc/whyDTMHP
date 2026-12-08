@@ -9,6 +9,8 @@ struct ToolRegistry {
             ShapeTool(.line),
             ShapeTool(.rectangle),
             ShapeTool(.ellipse),
+            BucketTool(),
+            EyedropperTool(),
         ]
     }
 
