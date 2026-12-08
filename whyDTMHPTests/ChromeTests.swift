@@ -45,6 +45,44 @@ final class ChromeTests: XCTestCase {
     }
 
     @MainActor
+    func testShapeOptionsKeepEveryToolAndTheDividerVisible() throws {
+        let state = ToolState()
+        let toolbar = ToolBar(context: CanvasView(canvas: Canvas(), toolState: state).toolContext)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Chrome.toolBarWidth, height: 420),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = toolbar
+
+        XCTAssertTrue(state.select(key: "r"))
+        toolbar.layoutSubtreeIfNeeded()
+
+        XCTAssertTrue(toolbar.subviews.contains { $0 is ShapeFillButton })
+        let bitmap = try render(toolbar, rect: toolbar.bounds)
+        let scale = CGFloat(bitmap.pixelsWide) / toolbar.bounds.width
+        let buttons = toolbar.subviews.compactMap { $0 as? ToolButton }
+        XCTAssertEqual(buttons.count, 10)
+        for button in buttons {
+            // The toolbar is flipped, so view y maps directly onto bitmap rows.
+            let pixels = NSRect(x: button.frame.minX * scale, y: button.frame.minY * scale,
+                                width: button.frame.width * scale, height: button.frame.height * scale)
+            let reds = try (Int(pixels.minY)..<Int(pixels.maxY)).flatMap { y in
+                try (Int(pixels.minX)..<Int(pixels.maxX)).map { x in try rgba(bitmap, x: x, y: y)[0] }
+            }
+            let background = try rgba(bitmap, x: Int(pixels.minX) + 1, y: Int(pixels.minY) + 1)
+            if button.isInverted {
+                XCTAssertEqual(background, [0, 0, 0, 255], "Tool \(button.tool.key) is inverted")
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(reds.max()), 128, "Tool \(button.tool.key) glyph is drawn")
+            } else {
+                XCTAssertEqual(background, [255, 255, 255, 255], "Tool \(button.tool.key) background")
+                XCTAssertLessThanOrEqual(try XCTUnwrap(reds.min()), 127, "Tool \(button.tool.key) glyph is drawn")
+            }
+        }
+        XCTAssertEqual(buttons.filter(\.isInverted).map(\.tool.key), ["r"])
+        let divider = try rgba(bitmap, x: bitmap.pixelsWide - 1, y: bitmap.pixelsHigh / 2)
+        XCTAssertTrue((150...210).contains(divider[0]), "The divider is drawn: \(divider)")
+    }
+
+    @MainActor
     func testToolSymbolsRenderUpright() throws {
         let button = ToolButton(tool: UpArrowProbe())
         button.appearance = NSAppearance(named: .aqua)
