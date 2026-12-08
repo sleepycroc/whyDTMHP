@@ -9,6 +9,7 @@ final class DrawingDocument: NSDocument {
 
     override init() {
         super.init()
+        undoManager = CanvasUndoManager()
         canvasHistory = CanvasHistory(canvas: canvas, document: self)
     }
 

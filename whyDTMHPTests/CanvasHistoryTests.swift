@@ -47,6 +47,79 @@ final class CanvasHistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testUndoAndRedoWaitForAnOpenGroupToFinish() throws {
+        let document = DrawingDocument()
+        let manager = try XCTUnwrap(document.undoManager)
+        let canvas = document.canvas
+        let original = try bytes(canvas.image)
+        canvas.beginGroup(name: "First")
+        paint(canvas, x: 1, gray: 0)
+        canvas.endGroup()
+        let black = try bytes(canvas.image)
+
+        canvas.beginGroup(name: "Second")
+        paint(canvas, x: 1, gray: 0.5)
+        let gray = try bytes(canvas.image)
+        XCTAssertFalse(manager.canUndo)
+        manager.undo()
+        XCTAssertEqual(try bytes(canvas.image), gray)
+        XCTAssertTrue(document.isDocumentEdited)
+        canvas.endGroup()
+
+        manager.undo()
+        XCTAssertEqual(try bytes(canvas.image), black)
+        XCTAssertTrue(document.isDocumentEdited)
+        manager.undo()
+        XCTAssertEqual(try bytes(canvas.image), original)
+        XCTAssertFalse(document.isDocumentEdited)
+        XCTAssertFalse(manager.canUndo)
+
+        XCTAssertTrue(manager.canRedo)
+        canvas.beginGroup(name: "Unfinished")
+        XCTAssertFalse(manager.canRedo)
+        manager.redo()
+        XCTAssertEqual(try bytes(canvas.image), original)
+        XCTAssertFalse(document.isDocumentEdited)
+        canvas.endGroup()
+        manager.redo()
+        XCTAssertEqual(try bytes(canvas.image), black)
+        XCTAssertTrue(document.isDocumentEdited)
+    }
+
+    @MainActor
+    func testReplacementWithRegistrationDisabledIsACleanUndoBaseline() throws {
+        let document = NSDocument()
+        let manager = try XCTUnwrap(document.undoManager)
+        let canvas = Canvas()
+        let cap = 1024 // A load replaces the large default bitmap, but edits to the loaded image fit.
+        let history = CanvasHistory(canvas: canvas, document: document, byteCap: cap)
+        let source = Canvas()
+        try source.resize(to: CGSize(width: 2, height: 1), anchor: .topLeft, fill: CGColor(gray: 1, alpha: 1))
+        paint(source, x: 1, gray: 0)
+        let loaded = try bytes(source.image)
+
+        manager.disableUndoRegistration()
+        do {
+            defer { manager.enableUndoRegistration() }
+            try canvas.replace(with: source.image)
+        }
+        XCTAssertEqual(try bytes(canvas.image), loaded)
+        XCTAssertEqual(history.storedBytes, 0)
+        XCTAssertFalse(manager.canUndo)
+        XCTAssertFalse(document.isDocumentEdited)
+
+        paint(source, x: 1, gray: 0.5)
+        try canvas.replace(with: source.image)
+        XCTAssertGreaterThan(history.storedBytes, 0)
+        XCTAssertTrue(manager.canUndo)
+        XCTAssertTrue(document.isDocumentEdited)
+        manager.undo()
+        XCTAssertEqual(try bytes(canvas.image), loaded)
+        XCTAssertFalse(manager.canUndo)
+        XCTAssertFalse(document.isDocumentEdited)
+    }
+
+    @MainActor
     func testStandaloneEditAndRedoRestoreExactPixels() throws {
         let document = DrawingDocument()
         let manager = try XCTUnwrap(document.undoManager)

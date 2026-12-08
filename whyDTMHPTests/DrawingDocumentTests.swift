@@ -32,12 +32,20 @@ final class DrawingDocumentTests: XCTestCase {
     }
 
     @MainActor
-    func testCanvasViewRendersUndoAndRedoThroughTheDocument() throws {
+    func testOffsetCanvasViewRendersUndoAndRedoThroughTheDocument() throws {
         let document = DrawingDocument()
         document.makeWindowControllers()
         defer { document.close() }
         let window = try XCTUnwrap(document.windowControllers.first?.window)
-        let view = try XCTUnwrap(window.contentView)
+        // Exercise an offset even before the toolbar supplies a wrapper.
+        if let canvas = window.contentView as? CanvasView {
+            let wrapper = NSView(frame: canvas.frame)
+            window.contentView = wrapper
+            canvas.setFrameOrigin(CGPoint(x: 32, y: 24))
+            wrapper.addSubview(canvas)
+        }
+        let root = try XCTUnwrap(window.contentView)
+        let view = try XCTUnwrap(canvasView(in: root))
         let manager = try XCTUnwrap(window.undoManager)
         XCTAssertTrue(manager === document.undoManager)
         let pixel = CGRect(x: 90, y: 120, width: 1, height: 1)
@@ -59,6 +67,12 @@ final class DrawingDocumentTests: XCTestCase {
         XCTAssertEqual(try renderedRed(), 255)
         manager.redo()
         XCTAssertEqual(try renderedRed(), 0)
+    }
+
+    @MainActor
+    private func canvasView(in view: NSView) -> CanvasView? {
+        if let canvas = view as? CanvasView { return canvas }
+        return view.subviews.lazy.compactMap { self.canvasView(in: $0) }.first
     }
 
     @MainActor

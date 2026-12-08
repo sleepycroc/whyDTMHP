@@ -1,6 +1,31 @@
 import AppKit
 
 @MainActor
+final class CanvasUndoManager: UndoManager {
+    // A gesture spans mouse events, so a command must not replay an older step
+    // between capturing this gesture's before and after snapshots.
+    fileprivate var groupIsOpen = false
+
+    override var canUndo: Bool { !groupIsOpen && super.canUndo }
+    override var canRedo: Bool { !groupIsOpen && super.canRedo }
+
+    override func undo() {
+        guard !groupIsOpen else { return }
+        super.undo()
+    }
+
+    override func undoNestedGroup() {
+        guard !groupIsOpen else { return }
+        super.undoNestedGroup()
+    }
+
+    override func redo() {
+        guard !groupIsOpen else { return }
+        super.redo()
+    }
+}
+
+@MainActor
 final class CanvasHistory {
     private enum Snapshot {
         case region(CGRect, before: CGImage, after: CGImage)
@@ -73,16 +98,18 @@ final class CanvasHistory {
     private func begin(_ name: String) {
         precondition(pending == nil, "Canvas groups cannot be nested")
         pending = Step(name: name)
+        (manager as? CanvasUndoManager)?.groupIsOpen = true
     }
 
     private func end() {
         guard let step = pending else { return }
         pending = nil
+        (manager as? CanvasUndoManager)?.groupIsOpen = false
         commit(step)
     }
 
     private func record(_ snapshot: Snapshot, name: String) {
-        guard !replaying else { return }
+        guard !replaying, manager.isUndoRegistrationEnabled else { return }
         let step = pending ?? Step(name: name)
         guard !step.exceedsCap else { return }
         if step.snapshots.isEmpty {
@@ -117,7 +144,9 @@ final class CanvasHistory {
     }
 
     private func commit(_ step: Step) {
-        if step.exceedsCap {
+        if !manager.isUndoRegistrationEnabled {
+            discard(step)
+        } else if step.exceedsCap {
             onUnrecordedChange()
         } else if !step.snapshots.isEmpty {
             undoSteps.append(step)
