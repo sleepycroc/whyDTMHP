@@ -15,3 +15,4 @@
 | Branch names, workflow, merging | [Branch rules](docs/contributing/git/branches.md) |
 | Splitting changes and writing commits | [Commit rules](docs/contributing/git/commits.md) |
 | PR titles and issues | [PRs and issues](docs/contributing/git/pull-requests.md) |
+| Writing issue content | [Issue content](docs/contributing/issues.md) |
