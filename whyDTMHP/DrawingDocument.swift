@@ -5,6 +5,7 @@ final class DrawingDocument: NSDocument {
     override class var autosavesInPlace: Bool { false }
 
     let canvas = Canvas()
+    let toolState = ToolState()
     private var canvasHistory: CanvasHistory?
 
     override init() {
@@ -14,13 +15,16 @@ final class DrawingDocument: NSDocument {
     }
 
     override func makeWindowControllers() {
+        let view = DocumentView(canvas: canvas, toolState: toolState)
         let window = NSWindow(
-            contentRect: canvas.bounds,
+            contentRect: view.frame,
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.contentView = CanvasView(canvas: canvas)
+        window.contentMinSize = Chrome.minimumContentSize
+        window.contentView = view
+        window.initialFirstResponder = view.canvasView
         window.center()
         addWindowController(NSWindowController(window: window))
     }
