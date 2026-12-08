@@ -11,6 +11,7 @@ struct ToolContext {
     let canvas: Canvas
     let state: ToolState
     let invalidateOverlay: () -> Void
+    let invalidateOverlayRect: (CGRect) -> Void
 }
 
 @MainActor

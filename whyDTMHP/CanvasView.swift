@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 
-final class CanvasView: NSView {
+class CanvasView: NSView {
     private let canvas: Canvas
     private let toolState: ToolState
     private var gestureTool: (any Tool)?
@@ -30,9 +30,16 @@ final class CanvasView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     var toolContext: ToolContext {
-        ToolContext(canvas: canvas, state: toolState) { [weak self] in
-            self?.needsDisplay = true
-        }
+        ToolContext(
+            canvas: canvas, state: toolState,
+            invalidateOverlay: { [weak self] in self?.needsDisplay = true },
+            invalidateOverlayRect: { [weak self] rect in
+                guard let self else { return }
+                let visible = rect.intersection(self.canvas.bounds).intersection(self.bounds)
+                // The bitmap and view currently share the same top-left coordinates.
+                if !visible.isEmpty { self.setNeedsDisplay(visible) }
+            }
+        )
     }
 
     /// Takes a view-local point and returns an unclamped, top-left bitmap point.
@@ -95,16 +102,26 @@ final class CanvasView: NSView {
         Chrome.workspace.setFill()
         dirtyRect.fill()
 
-        drawBitmap(in: dirtyRect, context: context)
+        let image = canvas.image
+        var rects: UnsafePointer<NSRect>?
+        var count = 0
+        getRectsBeingDrawn(&rects, count: &count)
+        if let rects, count > 0 {
+            for rect in UnsafeBufferPointer(start: rects, count: count) {
+                drawBitmap(image, in: rect, context: context)
+            }
+        } else {
+            drawBitmap(image, in: dirtyRect, context: context)
+        }
         context.saveGState()
         context.clip(to: canvas.bounds)
         toolState.currentTool?.drawOverlay(in: context)
         context.restoreGState()
     }
 
-    private func drawBitmap(in dirtyRect: NSRect, context: CGContext) {
+    private func drawBitmap(_ image: CGImage, in dirtyRect: NSRect, context: CGContext) {
         let rect = dirtyRect.intersection(canvas.bounds).integral
-        guard !rect.isEmpty, let pixels = canvas.image.cropping(to: rect) else { return }
+        guard !rect.isEmpty, let pixels = image.cropping(to: rect) else { return }
 
         context.saveGState()
         context.clip(to: dirtyRect)

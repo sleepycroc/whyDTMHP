@@ -14,6 +14,13 @@ final class RectangleSelectionTool: Tool {
             case let .floating(pixels): pixels.rect
             }
         }
+
+        var liftRect: CGRect? {
+            switch self {
+            case .marquee: nil
+            case let .floating(pixels): pixels.lift?.rect
+            }
+        }
     }
 
     private enum Gesture {
@@ -30,7 +37,7 @@ final class RectangleSelectionTool: Tool {
     private var toolObservation: AnyCancellable?
     private var animation: Timer?
     private var phase: CGFloat = 0
-    private var invalidateOverlay: (() -> Void)?
+    private var invalidateOverlayRect: ((CGRect) -> Void)?
 
     var canEditSelection: Bool { selection != nil && gesture == nil }
 
@@ -156,7 +163,7 @@ final class RectangleSelectionTool: Tool {
     }
 
     private func connect(_ context: ToolContext) {
-        invalidateOverlay = context.invalidateOverlay
+        invalidateOverlayRect = context.invalidateOverlayRect
         guard toolObservation == nil else { return }
         toolObservation = context.state.$currentTool.dropFirst().sink { [weak self, weak canvas = context.canvas] next in
             guard let self, let canvas, next !== self else { return }
@@ -171,7 +178,14 @@ final class RectangleSelectionTool: Tool {
     }
 
     private func show(_ selection: Selection?) {
+        let previous = self.selection
         self.selection = selection
+        if let previous { invalidateOverlayRect?(previous.rect) }
+        if let selection, selection.rect != previous?.rect { invalidateOverlayRect?(selection.rect) }
+        if previous?.liftRect != selection?.liftRect {
+            if let source = previous?.liftRect { invalidateOverlayRect?(source) }
+            if let source = selection?.liftRect { invalidateOverlayRect?(source) }
+        }
         if selection == nil {
             animation?.invalidate()
             animation = nil
@@ -184,14 +198,25 @@ final class RectangleSelectionTool: Tool {
                 }
                 MainActor.assumeIsolated {
                     self.phase = (self.phase + 1).truncatingRemainder(dividingBy: 8)
-                    self.invalidateOverlay?()
+                    self.invalidateMarqueeBorder()
                 }
             }
             timer.tolerance = 0.02
             RunLoop.main.add(timer, forMode: .common)
             animation = timer
         }
-        invalidateOverlay?()
+    }
+
+    private func invalidateMarqueeBorder() {
+        guard let rect = selection?.rect, let invalidateOverlayRect else { return }
+        if rect.width <= 2 || rect.height <= 2 {
+            invalidateOverlayRect(rect)
+            return
+        }
+        invalidateOverlayRect(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 1))
+        invalidateOverlayRect(CGRect(x: rect.minX, y: rect.maxY - 1, width: rect.width, height: 1))
+        invalidateOverlayRect(CGRect(x: rect.minX, y: rect.minY + 1, width: 1, height: rect.height - 2))
+        invalidateOverlayRect(CGRect(x: rect.maxX - 1, y: rect.minY + 1, width: 1, height: rect.height - 2))
     }
 
     private func writeSelection(to pasteboard: NSPasteboard, from canvas: Canvas) -> Bool {
