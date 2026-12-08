@@ -42,15 +42,17 @@ final class DrawingDocument: NSDocument {
             .present(on: window) { [weak self, weak window] size in
                 guard let self, let window, let size, size != canvas.bounds.size else { return }
                 do {
+                    guard try canvasHistory?.canRecordResize(to: size) == true else {
+                        let alert = NSAlert()
+                        alert.messageText = "Canvas Size Not Changed"
+                        alert.informativeText = "This resize is too large to undo within the undo memory limit. "
+                            + "Your canvas and undo history are unchanged."
+                        alert.beginSheetModal(for: window)
+                        return
+                    }
                     canvas.beginGroup(name: "Canvas Size")
                     defer { canvas.endGroup() }
                     try canvas.resize(to: size, anchor: .topLeft, fill: Canvas.white)
-                } catch Canvas.BitmapError.resizeExceedsHistoryBudget {
-                    let alert = NSAlert()
-                    alert.messageText = "Canvas Size Not Changed"
-                    alert.informativeText = "This resize is too large to undo within the undo memory limit. "
-                        + "Your canvas and undo history are unchanged."
-                    alert.beginSheetModal(for: window)
                 } catch {
                     presentError(error)
                 }

@@ -12,7 +12,6 @@ final class Canvas {
     enum BitmapError: Error {
         case invalidSize
         case allocationFailed
-        case resizeExceedsHistoryBudget
     }
 
     private static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -22,8 +21,6 @@ final class Canvas {
     /// The integral, clipped canvas rect and immutable local snapshots of its pixels.
     var onEdit: ((_ rect: CGRect, _ before: CGImage, _ after: CGImage) -> Void)?
     var onReplace: ((_ oldBitmap: CGImage, _ newBitmap: CGImage) -> Void)?
-    /// The current and proposed bitmap byte counts, including row padding.
-    var canRecordResize: ((_ beforeBytes: Int, _ afterBytes: Int) -> Bool)?
     var onBeginGroup: ((_ name: String) -> Void)?
     var onEndGroup: (() -> Void)?
     var onInvalidate: ((_ rect: CGRect) -> Void)?
@@ -42,6 +39,12 @@ final class Canvas {
     }
 
     var image: CGImage { Self.snapshot(bitmap) }
+    var bitmapByteCount: Int { bitmap.bytesPerRow * bitmap.height }
+
+    static func bitmapByteCount(for size: CGSize) throws(BitmapError) -> Int {
+        let layout = try BitmapLayout(size: size)
+        return layout.bytesPerRow * layout.height
+    }
 
     /// Draw in top-left canvas coordinates. The context is backed only by the
     /// dirty region, so even resetting its clip cannot modify neighboring pixels.
@@ -80,9 +83,6 @@ final class Canvas {
     func resize(to size: CGSize, anchor: ResizeAnchor, fill: CGColor) throws(BitmapError) {
         precondition(!isEditing, "Cannot resize inside a canvas edit")
         let resized = try Self.makeBitmap(size: size)
-        if canRecordResize?(bitmap.bytesPerRow * bitmap.height, resized.bytesPerRow * resized.height) == false {
-            throw .resizeExceedsHistoryBudget
-        }
         let oldBitmap = image
         resized.setFillColor(fill)
         resized.fill(CGRect(origin: .zero, size: size))
@@ -111,13 +111,30 @@ final class Canvas {
         if let onReplace { onReplace(oldBitmap, image) }
     }
 
-    private static func makeBitmap(size: CGSize) throws(BitmapError) -> CGContext {
-        guard let width = Int(exactly: size.width), let height = Int(exactly: size.height),
-              width > 0, height > 0, width <= Int.max / 4 / height else {
-            throw .invalidSize
+    private struct BitmapLayout {
+        let width: Int
+        let height: Int
+        let bytesPerRow: Int
+
+        init(size: CGSize) throws(BitmapError) {
+            // Choose a stride explicitly so size queries and snapshots include identical padding.
+            let alignment = 16
+            guard let width = Int(exactly: size.width), let height = Int(exactly: size.height),
+                  width > 0, height > 0, width <= (Int.max - (alignment - 1)) / 4 else {
+                throw .invalidSize
+            }
+            let stride = ((width * 4 + alignment - 1) / alignment) * alignment
+            guard stride <= Int.max / height else { throw .invalidSize }
+            self.width = width
+            self.height = height
+            self.bytesPerRow = stride
         }
+    }
+
+    private static func makeBitmap(size: CGSize) throws(BitmapError) -> CGContext {
+        let layout = try BitmapLayout(size: size)
         guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: layout.width, height: layout.height, bitsPerComponent: 8, bytesPerRow: layout.bytesPerRow,
             space: colorSpace,
             bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {

@@ -91,13 +91,14 @@ final class CanvasHistory {
 
         canvas.onEdit = { [weak self] in self?.record(.region($0, before: $1, after: $2), name: "Edit Canvas") }
         canvas.onReplace = { [weak self] in self?.record(.bitmap(before: $0, after: $1), name: "Replace Canvas") }
-        canvas.canRecordResize = { [weak self] before, after in
-            guard let self, manager.isUndoRegistrationEnabled else { return true }
-            let available = byteCap - (pending?.byteCount ?? 0)
-            return before <= available && after <= available - before
-        }
         canvas.onBeginGroup = { [weak self] name in self?.begin(name) }
         canvas.onEndGroup = { [weak self] in self?.end() }
+    }
+
+    func canRecordResize(to size: CGSize) throws(Canvas.BitmapError) -> Bool {
+        let before = canvas.bitmapByteCount
+        guard manager.isUndoRegistrationEnabled, before <= byteCap else { return false }
+        return try Canvas.bitmapByteCount(for: size) <= byteCap - before
     }
 
     private func begin(_ name: String) {
