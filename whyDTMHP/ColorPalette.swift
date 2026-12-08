@@ -76,7 +76,7 @@ private func drawColorSwatch(_ color: NSColor, in view: NSView, outlined: Bool) 
     let border: CGFloat = outlined ? 2 : 1
     Chrome.ink.setFill()
     view.bounds.fill()
-    Chrome.surface.setFill()
+    NSColor.white.setFill()
     let interior = view.bounds.insetBy(dx: border * pixel.width, dy: border * pixel.height)
     interior.fill()
     color.setFill()
