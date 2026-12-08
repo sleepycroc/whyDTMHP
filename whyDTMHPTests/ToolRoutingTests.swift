@@ -16,6 +16,19 @@ final class ToolRoutingTests: XCTestCase {
     }
 
     @MainActor
+    func testNonLatinInputSelectsToolByPhysicalKey() throws {
+        let first = StrokeProbe(key: "p")
+        let brush = StrokeProbe(key: "b")
+        let state = ToolState(registry: ToolRegistry(tools: [first, brush]))
+        let view = CanvasView(canvas: Canvas(), toolState: state)
+
+        // Korean 2-Set types "ㅠ" on the B key (kVK_ANSI_B).
+        view.keyDown(with: try keyEvent("ㅠ", keyCode: 11))
+
+        XCTAssertTrue(state.currentTool === brush)
+    }
+
+    @MainActor
     func testDragPlacesEveryEditInsideExactlyOneGroup() throws {
         let canvas = Canvas()
         let tool = StrokeProbe(key: "p")
@@ -62,11 +75,11 @@ final class ToolRoutingTests: XCTestCase {
         XCTAssertEqual(trace, ["begin", "down p selected p", "drag p selected p", "up p selected p", "end selected p"])
     }
 
-    private func keyEvent(_ key: String) throws -> NSEvent {
+    private func keyEvent(_ key: String, keyCode: UInt16? = nil) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
-            isARepeat: false, keyCode: key == "p" ? 35 : 11
+            isARepeat: false, keyCode: keyCode ?? (key == "p" ? 35 : 11)
         ))
     }
 
