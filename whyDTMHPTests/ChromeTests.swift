@@ -21,8 +21,15 @@ final class ChromeTests: XCTestCase {
         let inverted = try render(selected, rect: selected.bounds)
         XCTAssertEqual(try rgba(normal, x: 2, y: 2), [255, 255, 255, 255])
         XCTAssertEqual(try rgba(inverted, x: 2, y: 2), [0, 0, 0, 255])
-        XCTAssertTrue(try hasInk(normal, lighterThanBackground: false), "The inactive symbol is dark")
-        XCTAssertTrue(try hasInk(inverted, lighterThanBackground: true), "The selected symbol is light")
+        let normalValues = try redValues(in: normal)
+        let invertedValues = try redValues(in: inverted)
+        let normalMinimum = try XCTUnwrap(normalValues.min())
+        let invertedMaximum = try XCTUnwrap(invertedValues.max())
+        let inkEvidence = "inactive=\(normal.pixelsWide)x\(normal.pixelsHigh), min=\(normalMinimum), "
+            + "nonwhite=\(normalValues.filter { $0 != 255 }.count); selected max=\(invertedMaximum), "
+            + "nonblack=\(invertedValues.filter { $0 != 0 }.count)"
+        XCTAssertLessThan(normalMinimum, 64, "The inactive symbol is dark. \(inkEvidence)")
+        XCTAssertGreaterThan(invertedMaximum, 192, "The selected symbol is light. \(inkEvidence)")
     }
 
     @MainActor
@@ -181,14 +188,10 @@ final class ChromeTests: XCTestCase {
         }
     }
 
-    private func hasInk(_ bitmap: NSBitmapImageRep, lighterThanBackground: Bool) throws -> Bool {
-        for y in 0..<bitmap.pixelsHigh {
-            for x in 0..<bitmap.pixelsWide {
-                let red = try rgba(bitmap, x: x, y: y)[0]
-                if lighterThanBackground ? red > 192 : red < 64 { return true }
-            }
+    private func redValues(in bitmap: NSBitmapImageRep) throws -> [Int] {
+        try (0..<bitmap.pixelsHigh).flatMap { y in
+            try (0..<bitmap.pixelsWide).map { x in try rgba(bitmap, x: x, y: y)[0] }
         }
-        return false
     }
 }
 
