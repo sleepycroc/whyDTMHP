@@ -84,6 +84,8 @@ final class StrokeProbe: Tool {
     let symbolName = "pencil"
     var onInput: ((String, ToolContext) -> Void)?
     var options: NSView?
+    var capturesKeyboard = false
+    private(set) var enteredText = ""
 
     init(key: Character) { self.key = key }
 
@@ -100,6 +102,16 @@ final class StrokeProbe: Tool {
     func mouseUp(_ event: ToolEvent, _ context: ToolContext) {
         onInput?("up", context)
         edit(event, context)
+    }
+
+    func cancelGesture(_ context: ToolContext) {
+        onInput?("cancel", context)
+    }
+
+    func keyDown(_ event: NSEvent, _ context: ToolContext) -> Bool {
+        guard capturesKeyboard, let characters = event.characters else { return false }
+        enteredText += characters
+        return true
     }
 
     func optionsView(_ context: ToolContext) -> NSView? { options }

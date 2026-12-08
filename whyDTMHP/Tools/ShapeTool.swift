@@ -76,12 +76,16 @@ final class ShapeTool: Tool {
 
     func mouseUp(_ event: ToolEvent, _ context: ToolContext) {
         let mark = mark(for: event, state: context.state)
-        start = nil
-        preview = nil
-        context.invalidateOverlay()
+        cancelGesture(context)
         if let mark {
             context.canvas.edit(dirtyRect: mark.dirtyRect) { mark.draw(in: $0) }
         }
+    }
+
+    func cancelGesture(_ context: ToolContext) {
+        start = nil
+        preview = nil
+        context.invalidateOverlay()
     }
 
     func drawOverlay(in context: CGContext) {
