@@ -35,6 +35,32 @@ final class ShapeToolTests: XCTestCase {
         let corner = CGPoint(x: 18, y: 34)
         let ellipse = try XCTUnwrap(ShapeTool.Kind.ellipse.path(from: start, event: event(end, shift: true)))
         XCTAssertFalse(ellipse.contains(corner), "A circular path omits its bounding box corners")
+        let rectangle = try XCTUnwrap(ShapeTool.Kind.rectangle.path(from: start, event: event(end, shift: true)))
+        XCTAssertTrue(rectangle.contains(corner), "A square path keeps its corners")
+    }
+
+    @MainActor
+    func testShiftHeldAtMouseUpConstrainsTheCommittedShape() throws {
+        let start = CGPoint(x: 12, y: 12)
+        // Line: the release point is 22 degrees off horizontal, so Shift commits a horizontal line.
+        // Rectangle and ellipse: a 28x12 drag becomes a 28x28 square or circle under Shift.
+        let fixtures: [(Character, CGPoint, constrainedInk: CGPoint, freeInk: CGPoint)] = [
+            ("l", CGPoint(x: 56, y: 30), CGPoint(x: 40, y: 12), CGPoint(x: 40, y: 23)),
+            ("r", CGPoint(x: 40, y: 24), CGPoint(x: 26, y: 40), CGPoint(x: 26, y: 24)),
+            ("o", CGPoint(x: 40, y: 24), CGPoint(x: 26, y: 40), CGPoint(x: 26, y: 24)),
+        ]
+        for (key, release, constrainedInk, freeInk) in fixtures {
+            let canvas = Canvas()
+            let state = ToolState()
+            let view = CanvasView(canvas: canvas, toolState: state)
+            XCTAssertTrue(state.select(key: key))
+            state.size = 4
+            try send(.leftMouseDown, start, to: view)
+            try send(.leftMouseUp, release, to: view, shift: true)
+
+            XCTAssertEqual(try rgb(view, at: constrainedInk), [0, 0, 0], "Shift at mouse-up constrains the committed \(key)")
+            XCTAssertEqual(try rgb(view, at: freeInk), [255, 255, 255], "The unconstrained \(key) must not be committed")
+        }
     }
 
     @MainActor
