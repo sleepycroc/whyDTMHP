@@ -47,7 +47,8 @@ final class DrawingDocument: NSDocument {
                         alert.messageText = "Canvas Size Not Changed"
                         alert.informativeText = "This resize is too large to undo within the undo memory limit. "
                             + "Your canvas and undo history are unchanged."
-                        alert.beginSheetModal(for: window)
+                        alert.addMonochromeDefaultButton(withTitle: "OK")
+                        alert.beginAcknowledgmentSheet(for: window)
                         return
                     }
                     canvas.beginGroup(name: "Canvas Size")

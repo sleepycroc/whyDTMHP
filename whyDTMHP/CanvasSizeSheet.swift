@@ -11,8 +11,7 @@ final class CanvasSizeSheet: NSObject, NSTextFieldDelegate {
     init(title: String, confirmTitle: String, size: CGSize) {
         alert.messageText = title
         alert.informativeText = "Enter dimensions in pixels (\(Self.limits.lowerBound)–\(Self.limits.upperBound))."
-        confirm = alert.addButton(withTitle: confirmTitle)
-        confirm.bezelColor = .darkGray
+        confirm = alert.addMonochromeDefaultButton(withTitle: confirmTitle)
         alert.addButton(withTitle: "Cancel")
         super.init()
 
@@ -62,6 +61,29 @@ final class CanvasSizeSheet: NSObject, NSTextFieldDelegate {
               let h = Int(height.stringValue.trimmingCharacters(in: .whitespaces)),
               Self.limits.contains(w), Self.limits.contains(h) else { return nil }
         return CGSize(width: w, height: h)
+    }
+}
+
+extension NSAlert {
+    @discardableResult
+    func addMonochromeDefaultButton(withTitle title: String) -> NSButton {
+        let button = addButton(withTitle: title)
+        button.bezelColor = .darkGray
+        return button
+    }
+
+    func beginAcknowledgmentSheet(for parent: NSWindow) {
+        let sheet = window
+        // Leave Return on AppKit's default button. Only the active sheet consumes Escape.
+        let escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak parent, weak sheet] event in
+            guard let parent, let sheet, parent.attachedSheet === sheet,
+                  event.window === sheet, event.charactersIgnoringModifiers == "\u{1b}" else { return event }
+            parent.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+            return nil
+        }
+        beginSheetModal(for: parent) { _ in
+            if let escape { NSEvent.removeMonitor(escape) }
+        }
     }
 }
 

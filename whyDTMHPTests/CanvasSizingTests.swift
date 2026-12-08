@@ -72,7 +72,14 @@ final class CanvasSizingTests: XCTestCase {
         XCTAssertEqual(manager.undoActionName, "Edit Canvas")
         XCTAssertTrue(manager.canUndo)
         let refusal = try XCTUnwrap(window.attachedSheet)
-        window.endSheet(refusal)
+        XCTAssertEqual(refusal.defaultButtonCell?.title, "OK")
+        let escape = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: refusal.windowNumber, context: nil, characters: "\u{1b}",
+            charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53
+        ))
+        NSApp.sendEvent(escape)
+        XCTAssertNil(window.attachedSheet)
         manager.undo()
         XCTAssertTrue(manager.canRedo)
         manager.redo()
