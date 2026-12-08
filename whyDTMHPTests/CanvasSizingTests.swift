@@ -28,6 +28,10 @@ final class CanvasSizingTests: XCTestCase {
         let window = try XCTUnwrap(document.windowForSheet)
         let originalContentSize = try XCTUnwrap(window.contentView).frame.size
         let sheet = try XCTUnwrap(window.attachedSheet)
+        XCTAssertEqual(sheet.defaultButtonCell?.title, "Create")
+        let content = try XCTUnwrap(sheet.contentView)
+        let cancel = try XCTUnwrap(descendant(in: content) { (button: NSButton) in button.title == "Cancel" })
+        XCTAssertEqual(cancel.keyEquivalent, "\u{1b}")
         let fields = try dimensionFields(in: sheet)
         XCTAssertEqual(fields.map(\.stringValue), ["800", "600"])
         fields[0].stringValue = "123"
