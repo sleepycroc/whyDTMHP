@@ -16,7 +16,7 @@ final class DrawingDocumentController: NSDocumentController {
                 size = Canvas.defaultSize
             }
             CanvasSizeSheet(title: "New Canvas", confirmTitle: "Create", size: size)
-                .present(on: window) { [weak drawing, weak window] size in
+                .present(on: window) { [weak drawing] size in
                     guard let drawing else { return }
                     guard let size else {
                         drawing.close()
@@ -25,14 +25,6 @@ final class DrawingDocumentController: NSDocumentController {
                     do {
                         try drawing.prepareNewCanvas(size: size)
                         defaults.set([Int(size.width), Int(size.height)], forKey: Self.newCanvasSizeKey)
-                        if let window, let visibleFrame = window.screen?.visibleFrame {
-                            let titleBarHeight = window.frame.height - window.contentRect(forFrameRect: window.frame).height
-                            window.setContentSize(CGSize(
-                                width: min(size.width, visibleFrame.width),
-                                height: min(size.height, visibleFrame.height - titleBarHeight)
-                            ))
-                            window.center()
-                        }
                     } catch {
                         drawing.close()
                         self.presentError(error)

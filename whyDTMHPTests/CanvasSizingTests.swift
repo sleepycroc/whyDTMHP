@@ -26,6 +26,7 @@ final class CanvasSizingTests: XCTestCase {
         let document = try open()
         defer { document.close() }
         let window = try XCTUnwrap(document.windowForSheet)
+        let originalContentSize = try XCTUnwrap(window.contentView).frame.size
         let sheet = try XCTUnwrap(window.attachedSheet)
         let fields = try dimensionFields(in: sheet)
         XCTAssertEqual(fields.map(\.stringValue), ["800", "600"])
@@ -34,10 +35,11 @@ final class CanvasSizingTests: XCTestCase {
         window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
 
         XCTAssertEqual(document.canvas.bounds.size, CGSize(width: 123, height: 91))
+        XCTAssertEqual(window.contentView?.frame.size, originalContentSize)
         XCTAssertFalse(document.isDocumentEdited)
         XCTAssertFalse(try XCTUnwrap(document.undoManager).canUndo)
-        let view = try XCTUnwrap(window.contentView)
-        XCTAssertEqual(try renderedGray(in: view, at: CGPoint(x: 122, y: 90)), 255)
+        let view = try canvasView(in: window)
+        XCTAssertEqual(try renderedRGBA(in: view, at: CGPoint(x: 122, y: 90)), [255, 255, 255, 255])
 
         let next = try open()
         let nextWindow = try XCTUnwrap(next.windowForSheet)
@@ -48,6 +50,32 @@ final class CanvasSizingTests: XCTestCase {
     }
 
     @MainActor
+    func testOversizedShrinkRefusesWithoutChangingBitmapOrHistory() throws {
+        let document = DrawingDocument()
+        let originalSize = CGSize(width: 3000, height: 3000)
+        try document.prepareNewCanvas(size: originalSize)
+        document.makeWindowControllers()
+        defer { document.close() }
+        let window = try XCTUnwrap(document.windowForSheet)
+        let manager = try XCTUnwrap(window.undoManager)
+        paintBlack(document.canvas, at: CGPoint(x: 2999, y: 2999))
+        let original = try XCTUnwrap(document.canvas.image.dataProvider?.data) as Data
+
+        try resize(document, to: CGSize(width: 1000, height: 1000))
+
+        XCTAssertEqual(document.canvas.bounds.size, originalSize)
+        XCTAssertTrue(try XCTUnwrap(document.canvas.image.dataProvider?.data) as Data == original)
+        XCTAssertEqual(manager.undoActionName, "Edit Canvas")
+        XCTAssertTrue(manager.canUndo)
+        let refusal = try XCTUnwrap(window.attachedSheet)
+        window.endSheet(refusal)
+        manager.undo()
+        XCTAssertTrue(manager.canRedo)
+        manager.redo()
+        XCTAssertTrue(try XCTUnwrap(document.canvas.image.dataProvider?.data) as Data == original)
+    }
+
+    @MainActor
     func testResizeExtendsWhiteToRightAndBottomWithoutMovingPixels() throws {
         let document = DrawingDocument()
         try document.prepareNewCanvas(size: CGSize(width: 20, height: 15))
@@ -55,16 +83,16 @@ final class CanvasSizingTests: XCTestCase {
         defer { document.close() }
         let window = try XCTUnwrap(document.windowForSheet)
         window.setContentSize(CGSize(width: 200, height: 120))
-        let view = try XCTUnwrap(window.contentView)
+        let view = try canvasView(in: window)
         let mark = CGPoint(x: 6, y: 10)
         paintBlack(document.canvas, at: mark)
 
         try resize(document, to: CGSize(width: 30, height: 25))
 
         XCTAssertEqual(document.canvas.bounds.size, CGSize(width: 30, height: 25))
-        XCTAssertEqual(try renderedGray(in: view, at: mark), 0)
-        XCTAssertEqual(try renderedGray(in: view, at: CGPoint(x: 29, y: 10)), 255)
-        XCTAssertEqual(try renderedGray(in: view, at: CGPoint(x: 6, y: 24)), 255)
+        XCTAssertEqual(try renderedRGBA(in: view, at: mark), [0, 0, 0, 255])
+        XCTAssertEqual(try renderedRGBA(in: view, at: CGPoint(x: 29, y: 10)), [255, 255, 255, 255])
+        XCTAssertEqual(try renderedRGBA(in: view, at: CGPoint(x: 6, y: 24)), [255, 255, 255, 255])
     }
 
     @MainActor
@@ -74,7 +102,7 @@ final class CanvasSizingTests: XCTestCase {
         document.makeWindowControllers()
         defer { document.close() }
         let window = try XCTUnwrap(document.windowForSheet)
-        let view = try XCTUnwrap(window.contentView)
+        let view = try canvasView(in: window)
         let manager = try XCTUnwrap(window.undoManager)
         let retained = CGPoint(x: 3, y: 5)
         let cropped = CGPoint(x: 24, y: 22)
@@ -85,13 +113,13 @@ final class CanvasSizingTests: XCTestCase {
         try resize(document, to: CGSize(width: 20, height: 16))
 
         XCTAssertEqual(document.canvas.bounds.size, CGSize(width: 20, height: 16))
-        XCTAssertEqual(try renderedGray(in: view, at: retained), 0)
-        XCTAssertNotEqual(try renderedGray(in: view, at: cropped), 0)
+        XCTAssertEqual(try renderedRGBA(in: view, at: retained), [0, 0, 0, 255])
+        XCTAssertNotEqual(try renderedRGBA(in: view, at: cropped), [0, 0, 0, 255])
         XCTAssertEqual(manager.undoActionName, "Canvas Size")
         manager.undo()
         XCTAssertEqual(document.canvas.bounds.size, CGSize(width: 40, height: 32))
         XCTAssertEqual(try XCTUnwrap(document.canvas.image.dataProvider?.data) as Data, original)
-        XCTAssertEqual(try renderedGray(in: view, at: cropped), 0)
+        XCTAssertEqual(try renderedRGBA(in: view, at: cropped), [0, 0, 0, 255])
     }
 
     @MainActor
@@ -118,14 +146,26 @@ final class CanvasSizingTests: XCTestCase {
 
     @MainActor
     private func dimensionFields(in window: NSWindow) throws -> [NSTextField] {
-        func grid(in view: NSView) -> NSGridView? {
-            (view as? NSGridView) ?? view.subviews.lazy.compactMap { grid(in: $0) }.first
-        }
         let content = try XCTUnwrap(window.contentView)
-        let accessory = try XCTUnwrap(grid(in: content))
-        return try (0..<2).map {
-            try XCTUnwrap(accessory.cell(atColumnIndex: 1, rowIndex: $0).contentView as? NSTextField)
+        return try ["Width", "Height"].map { label in
+            try XCTUnwrap(descendant(in: content) { (view: NSTextField) in view.accessibilityLabel() == label })
         }
+    }
+
+    @MainActor
+    private func canvasView(in window: NSWindow) throws -> CanvasView {
+        let content = try XCTUnwrap(window.contentView)
+        content.layoutSubtreeIfNeeded()
+        return try XCTUnwrap(descendant(in: content) { (_: CanvasView) in true })
+    }
+
+    @MainActor
+    private func descendant<View: NSView>(in root: NSView, matching predicate: (View) -> Bool) -> View? {
+        if let match = root as? View, predicate(match) { return match }
+        for child in root.subviews {
+            if let match = descendant(in: child, matching: predicate) { return match }
+        }
+        return nil
     }
 
     @MainActor
@@ -138,11 +178,12 @@ final class CanvasSizingTests: XCTestCase {
     }
 
     @MainActor
-    private func renderedGray(in view: NSView, at point: CGPoint) throws -> Int {
+    private func renderedRGBA(in view: CanvasView, at point: CGPoint) throws -> [Int] {
         let pixel = CGRect(origin: point, size: CGSize(width: 1, height: 1))
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: pixel))
         view.cacheDisplay(in: pixel, to: bitmap)
         let color = try XCTUnwrap(bitmap.colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB))
-        return Int((color.redComponent * 255).rounded())
+        return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
+            .map { Int(($0 * 255).rounded()) }
     }
 }

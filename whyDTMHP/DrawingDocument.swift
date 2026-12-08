@@ -39,12 +39,18 @@ final class DrawingDocument: NSDocument {
     @IBAction func resizeCanvas(_ sender: Any?) {
         guard let window = windowForSheet, window.attachedSheet == nil else { return }
         CanvasSizeSheet(title: "Canvas Size", confirmTitle: "Resize", size: canvas.bounds.size)
-            .present(on: window) { [weak self] size in
-                guard let self, let size, size != canvas.bounds.size else { return }
+            .present(on: window) { [weak self, weak window] size in
+                guard let self, let window, let size, size != canvas.bounds.size else { return }
                 do {
                     canvas.beginGroup(name: "Canvas Size")
                     defer { canvas.endGroup() }
                     try canvas.resize(to: size, anchor: .topLeft, fill: Canvas.white)
+                } catch Canvas.BitmapError.resizeExceedsHistoryBudget {
+                    let alert = NSAlert()
+                    alert.messageText = "Canvas Size Not Changed"
+                    alert.informativeText = "This resize is too large to undo within the undo memory limit. "
+                        + "Your canvas and undo history are unchanged."
+                    alert.beginSheetModal(for: window)
                 } catch {
                     presentError(error)
                 }

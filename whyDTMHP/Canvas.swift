@@ -12,6 +12,7 @@ final class Canvas {
     enum BitmapError: Error {
         case invalidSize
         case allocationFailed
+        case resizeExceedsHistoryBudget
     }
 
     private static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -21,6 +22,8 @@ final class Canvas {
     /// The integral, clipped canvas rect and immutable local snapshots of its pixels.
     var onEdit: ((_ rect: CGRect, _ before: CGImage, _ after: CGImage) -> Void)?
     var onReplace: ((_ oldBitmap: CGImage, _ newBitmap: CGImage) -> Void)?
+    /// The current and proposed bitmap byte counts, including row padding.
+    var canRecordResize: ((_ beforeBytes: Int, _ afterBytes: Int) -> Bool)?
     var onBeginGroup: ((_ name: String) -> Void)?
     var onEndGroup: (() -> Void)?
     var onInvalidate: ((_ rect: CGRect) -> Void)?
@@ -77,6 +80,9 @@ final class Canvas {
     func resize(to size: CGSize, anchor: ResizeAnchor, fill: CGColor) throws(BitmapError) {
         precondition(!isEditing, "Cannot resize inside a canvas edit")
         let resized = try Self.makeBitmap(size: size)
+        if canRecordResize?(bitmap.bytesPerRow * bitmap.height, resized.bytesPerRow * resized.height) == false {
+            throw .resizeExceedsHistoryBudget
+        }
         let oldBitmap = image
         resized.setFillColor(fill)
         resized.fill(CGRect(origin: .zero, size: size))
