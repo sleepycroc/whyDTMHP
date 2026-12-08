@@ -23,7 +23,26 @@ final class ImageTransferTests: XCTestCase {
         try assertSingleUndo(fixture, restores: before)
     }
 
-    func testFileDropUsesWindowCoordinatesAndUndoesOnce() throws {
+    func testPastedScreenshotMovesThroughCanvasMouseEventsAndUndoesOnce() throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let before = fixture.canvas.image
+        let size = CGSize(width: 3, height: 3)
+        let screenshot = try XCTUnwrap(fixture.source.cropping(to: CGRect(x: 1, y: 1, width: 3, height: 3)))
+        let oldRegion = try XCTUnwrap(before.cropping(to: CGRect(origin: .zero, size: size)))
+        try putImage(screenshot, on: fixture.pasteboard, as: .png)
+        let destination = CGPoint(x: 6, y: 5)
+
+        fixture.view.paste(nil)
+        try fixture.drag(from: CGPoint(x: 1, y: 1), to: CGPoint(x: 7, y: 6))
+        fixture.commit()
+
+        try assertPixels(in: fixture.canvas.image, at: destination, match: screenshot, size: size)
+        try assertPixels(in: fixture.canvas.image, at: .zero, match: oldRegion, size: size)
+        try assertSingleUndo(fixture, restores: before)
+    }
+
+    func testFinderPNGDropMapsWindowCoordinatesAtTwoTimesZoomAndUndoesOnce() throws {
         let fixture = try Fixture()
         defer { fixture.close() }
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -32,14 +51,26 @@ final class ImageTransferTests: XCTestCase {
         let url = folder.appending(path: "dropped.png")
         try ImageFile.encode(fixture.source, type: UTType.png.identifier).write(to: url)
         XCTAssertTrue(fixture.pasteboard.writeObjects([url as NSURL]))
-        let point = CGPoint(x: 4, y: 3)
+        let zoomIn = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+            windowNumber: fixture.window.windowNumber, context: nil, characters: "=", charactersIgnoringModifiers: "=",
+            isARepeat: false, keyCode: 0
+        ))
+        XCTAssertTrue(fixture.view.performKeyEquivalent(with: zoomIn))
+        // 2× about the (6, 6) center maps bitmap (4, 4) to view (2, 2).
+        let bitmapPoint = CGPoint(x: 4, y: 4)
+        let viewPoint = CGPoint(x: 2, y: 2)
         let before = fixture.canvas.image
+        let drag = FileDrag(
+            pasteboard: fixture.pasteboard, window: fixture.window, location: fixture.view.convert(viewPoint, to: nil)
+        )
 
-        XCTAssertTrue(fixture.view.placeDroppedImage(from: fixture.pasteboard,
-                                                     atWindowPoint: fixture.view.convert(point, to: nil)))
+        XCTAssertEqual(fixture.view.draggingEntered(drag), .copy)
+        XCTAssertTrue(fixture.view.prepareForDragOperation(drag))
+        XCTAssertTrue(fixture.view.performDragOperation(drag))
         fixture.commit()
 
-        try assertPixels(in: fixture.canvas.image, at: point, match: fixture.source, size: CGSize(width: 6, height: 6))
+        try assertPixels(in: fixture.canvas.image, at: bitmapPoint, match: fixture.source, size: CGSize(width: 6, height: 6))
         try assertSingleUndo(fixture, restores: before)
     }
 
@@ -145,10 +176,54 @@ final class ImageTransferTests: XCTestCase {
             document.toolState.select(key: "p")
         }
 
+        func drag(from start: CGPoint, to end: CGPoint) throws {
+            view.mouseDown(with: try mouse(.leftMouseDown, at: start))
+            view.mouseDragged(with: try mouse(.leftMouseDragged, at: end))
+            view.mouseUp(with: try mouse(.leftMouseUp, at: end))
+        }
+
+        private func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+        }
+
         func close() {
             pasteboard.releaseGlobally()
             window.close()
             document.close()
         }
     }
+}
+
+private final class FileDrag: NSObject, NSDraggingInfo {
+    let draggingPasteboard: NSPasteboard
+    let draggingDestinationWindow: NSWindow?
+    let draggingLocation: NSPoint
+    let draggingSourceOperationMask: NSDragOperation = .copy
+    let draggingSequenceNumber = 1
+    let draggingSource: Any? = nil
+    let draggedImage: NSImage? = nil
+    var draggedImageLocation: NSPoint { draggingLocation }
+    var draggingFormation: NSDraggingFormation = .none
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    let springLoadingHighlight: NSSpringLoadingHighlight = .none
+
+    @MainActor
+    init(pasteboard: NSPasteboard, window: NSWindow, location: NSPoint) {
+        draggingPasteboard = pasteboard
+        draggingDestinationWindow = window
+        draggingLocation = location
+    }
+
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    func resetSpringLoading() {}
+
+    func enumerateDraggingItems(
+        options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass],
+        searchOptions: [NSPasteboard.ReadingOptionKey: Any],
+        using block: @escaping (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {}
 }
