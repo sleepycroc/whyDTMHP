@@ -4,16 +4,31 @@ import Combine
 final class StatusBar: NSView {
     let paletteSlot = NSView()
     private let state: ToolState
-    private var stateObservation: AnyCancellable?
+    private let primaryWell = StatusColorWell(label: "Primary color")
+    private let secondaryWell = StatusColorWell(label: "Secondary color")
+    private let paletteButtons = ColorPalette.entries.map { PaletteButton(name: $0.name, color: $0.color) }
+    private var observations: [AnyCancellable] = []
 
     init(state: ToolState) {
         self.state = state
         super.init(frame: .zero)
         clipsToBounds = true
-        addSubview(paletteSlot)
-        stateObservation = state.objectWillChange.sink { [weak self] _ in
-            self?.needsDisplay = true
+        for well in [primaryWell, secondaryWell] {
+            addSubview(well)
+            well.target = self
+            well.action = #selector(changeColor(_:))
         }
+        addSubview(paletteSlot)
+        for button in paletteButtons {
+            paletteSlot.addSubview(button)
+            button.target = self
+            button.action = #selector(selectPaletteColor(_:))
+        }
+        observations = [
+            state.$primaryColor.sink { [weak self] in self?.primaryWell.color = $0 },
+            state.$secondaryColor.sink { [weak self] in self?.secondaryWell.color = $0 },
+            state.$size.sink { [weak self] _ in self?.needsDisplay = true },
+        ]
     }
 
     @available(*, unavailable)
@@ -25,9 +40,26 @@ final class StatusBar: NSView {
 
     override func layout() {
         super.layout()
+        let side = Chrome.swatchSize
+        let inset = Chrome.statusInset
+        let y = ((bounds.height - side) / 2).rounded(.down)
+        primaryWell.frame = NSRect(x: inset, y: y, width: side, height: side)
+        secondaryWell.frame = NSRect(x: 2 * inset + side, y: y, width: side, height: side)
+
         paletteSlot.frame = NSRect(x: Chrome.paletteStart, y: 0,
-                                   width: max(0, bounds.width - Chrome.paletteStart - Chrome.statusInset),
+                                   width: max(0, bounds.width - Chrome.paletteStart - inset),
                                    height: bounds.height)
+        let gap: CGFloat = 2
+        let advance = side + gap
+        let rows = paletteSlot.bounds.width >= CGFloat(paletteButtons.count) * advance - gap ? 1 : 2
+        let columns = (paletteButtons.count + rows - 1) / rows
+        let height = rows == 1 ? side : (side + inset - gap) / 2
+        let bottom = ((bounds.height - CGFloat(rows) * (height + gap) + gap) / 2).rounded(.down)
+        for (index, button) in paletteButtons.enumerated() {
+            button.frame = NSRect(x: CGFloat(index % columns) * advance,
+                                  y: bottom + CGFloat(rows - 1 - index / columns) * (height + gap),
+                                  width: side, height: height)
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -39,10 +71,6 @@ final class StatusBar: NSView {
 
         let side = Chrome.swatchSize
         let inset = Chrome.statusInset
-        let y = (bounds.height - side) / 2
-        drawSwatch(state.primaryColor, at: NSPoint(x: inset, y: y))
-        drawSwatch(state.secondaryColor, at: NSPoint(x: 2 * inset + side, y: y))
-
         let text = "Size: \(state.size) px" as NSString
         let attributes: [NSAttributedString.Key: Any] = [
             .foregroundColor: Chrome.ink,
@@ -53,12 +81,19 @@ final class StatusBar: NSView {
                   withAttributes: attributes)
     }
 
-    private func drawSwatch(_ color: NSColor, at origin: NSPoint) {
-        let rect = NSRect(origin: origin, size: NSSize(width: Chrome.swatchSize, height: Chrome.swatchSize))
-        let pixel = Chrome.pixel(in: self)
-        Chrome.ink.setFill()
-        rect.fill()
-        color.setFill()
-        rect.insetBy(dx: pixel.width, dy: pixel.height).fill()
+    @objc private func selectPaletteColor(_ sender: PaletteButton) {
+        if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
+            state.secondaryColor = sender.color
+        } else {
+            state.primaryColor = sender.color
+        }
+    }
+
+    @objc private func changeColor(_ sender: StatusColorWell) {
+        if sender === primaryWell {
+            state.primaryColor = sender.color
+        } else {
+            state.secondaryColor = sender.color
+        }
     }
 }

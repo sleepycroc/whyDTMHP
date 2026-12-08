@@ -45,7 +45,8 @@ final class CanvasView: NSView {
         let reserved: NSEvent.ModifierFlags = [.command, .control, .option]
         if event.modifierFlags.intersection(reserved).isEmpty,
            let key = event.charactersIgnoringModifiers, key.count == 1,
-           let character = key.first, toolState.select(key: character) {
+           let character = key.first,
+           toolState.applyColorSizeShortcut(character) || toolState.select(key: character) {
             return
         }
         super.keyDown(with: event)
