@@ -2,10 +2,17 @@ import AppKit
 
 @MainActor
 enum Chrome {
-    static let surface = NSColor.white
-    static let ink = NSColor.black
-    static let divider = NSColor(srgbRed: 0.70, green: 0.70, blue: 0.70, alpha: 1)
-    static let workspace = NSColor(srgbRed: 0.92, green: 0.92, blue: 0.92, alpha: 1)
+    static let surface = adaptiveGray(light: 1)
+    static let ink = adaptiveGray(light: 0)
+    static let divider = adaptiveGray(light: 0.70)
+    static let workspace = adaptiveGray(light: 0.92)
+
+    private static func adaptiveGray(light: CGFloat) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let value = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1 - light : light
+            return NSColor(srgbRed: value, green: value, blue: value, alpha: 1)
+        }
+    }
 
     static let toolBarWidth: CGFloat = 36
     static let statusBarHeight: CGFloat = 28
