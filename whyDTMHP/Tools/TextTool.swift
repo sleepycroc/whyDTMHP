@@ -1,0 +1,120 @@
+import AppKit
+import CoreText
+
+@MainActor
+final class TextTool: Tool {
+    private struct Draft {
+        let origin: CGPoint
+        var text = ""
+    }
+
+    let key: Character = "t"
+    let symbolName = "textformat"
+    let name = "Text"
+
+    private var draft: Draft?
+    private weak var state: ToolState?
+    private var mouseGestureOpen = false
+
+    func mouseDown(_ event: ToolEvent, _ context: ToolContext) {
+        mouseGestureOpen = true
+        guard draft?.origin != event.point else { return }
+        commit(context)
+        state = context.state
+        draft = Draft(origin: event.point)
+        context.invalidateOverlay()
+    }
+
+    func mouseDragged(_ event: ToolEvent, _ context: ToolContext) {}
+
+    func mouseUp(_ event: ToolEvent, _ context: ToolContext) {
+        mouseGestureOpen = false
+    }
+
+    func keyDown(_ event: NSEvent, _ context: ToolContext) -> Bool {
+        guard var draft, event.modifierFlags.intersection([.command, .control]).isEmpty,
+              let characters = event.characters else { return false }
+
+        switch characters {
+        case "\r", "\n", "\u{3}":
+            commit(context)
+        case "\u{1B}":
+            self.draft = nil
+        case "\u{7F}", "\u{8}":
+            if !draft.text.isEmpty { draft.text.removeLast() }
+            self.draft = draft
+        default:
+            let printable = characters.filter { character in
+                !character.isNewline && character.unicodeScalars.allSatisfy {
+                    !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value)
+                }
+            }
+            guard !printable.isEmpty else { return false }
+            draft.text += printable
+            self.draft = draft
+        }
+        context.invalidateOverlay()
+        return true
+    }
+
+    func drawOverlay(in context: CGContext) {
+        guard let draft, let state else { return }
+        let line = Line(draft, state: state)
+        line.draw(in: context)
+        context.setFillColor(line.color)
+        context.fill(line.caret)
+    }
+
+    private func commit(_ context: ToolContext) {
+        guard let draft else { return }
+        self.draft = nil
+        let line = Line(draft, state: context.state)
+        let dirtyRect = line.inkBounds.intersection(context.canvas.bounds)
+        guard !dirtyRect.isEmpty else { return }
+
+        // A click already owns a group in CanvasView; Return outside a gesture owns its own.
+        let ownsGroup = !mouseGestureOpen
+        if ownsGroup { context.canvas.beginGroup(name: name) }
+        defer { if ownsGroup { context.canvas.endGroup() } }
+        context.canvas.edit(dirtyRect: dirtyRect) { line.draw(in: $0) }
+    }
+
+    @MainActor
+    private struct Line {
+        let color: CGColor
+        let caret: CGRect
+        let inkBounds: CGRect
+        private let glyphs: CTLine
+        private let baseline: CGPoint
+
+        init(_ draft: Draft, state: ToolState) {
+            // The default size (1) still yields readable text; each size step adds a point.
+            let font = NSFont.systemFont(ofSize: CGFloat(max(1, state.size)) + 11)
+            color = state.primaryColor.cgColor
+            let attributed = NSAttributedString(string: draft.text, attributes: [
+                .font: font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color
+            ])
+            glyphs = CTLineCreateWithAttributedString(attributed)
+            baseline = CGPoint(x: draft.origin.x, y: draft.origin.y + font.ascender)
+            let end = CTLineGetOffsetForStringIndex(glyphs, attributed.length, nil)
+            caret = CGRect(x: baseline.x + end, y: draft.origin.y,
+                           width: 1, height: font.ascender - font.descender)
+            let ink = CTLineGetImageBounds(glyphs, nil)
+            inkBounds = ink.isEmpty ? .null : CGRect(
+                x: baseline.x + ink.minX, y: baseline.y - ink.maxY,
+                width: ink.width, height: ink.height
+            ).insetBy(dx: -1, dy: -1).integral
+        }
+
+        func draw(in context: CGContext) {
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.translateBy(x: baseline.x, y: baseline.y)
+            context.scaleBy(x: 1, y: -1)
+            context.textMatrix = .identity
+            context.textPosition = .zero
+            CTLineDraw(glyphs, context)
+        }
+    }
+}

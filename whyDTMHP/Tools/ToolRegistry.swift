@@ -11,6 +11,7 @@ struct ToolRegistry {
             ShapeTool(.ellipse),
             BucketTool(),
             EyedropperTool(),
+            TextTool(),
         ]
     }
 
