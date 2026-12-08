@@ -95,6 +95,12 @@ final class CanvasHistory {
         canvas.onEndGroup = { [weak self] in self?.end() }
     }
 
+    func canRecordResize(to size: CGSize) throws(Canvas.BitmapError) -> Bool {
+        let before = canvas.bitmapByteCount
+        guard manager.isUndoRegistrationEnabled, before <= byteCap else { return false }
+        return try Canvas.bitmapByteCount(for: size) <= byteCap - before
+    }
+
     private func begin(_ name: String) {
         precondition(pending == nil, "Canvas groups cannot be nested")
         pending = Step(name: name)

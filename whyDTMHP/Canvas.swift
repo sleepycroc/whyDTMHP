@@ -2,6 +2,9 @@ import CoreGraphics
 
 @MainActor
 final class Canvas {
+    static let defaultSize = CGSize(width: 800, height: 600)
+    static let white = CGColor(gray: 1, alpha: 1)
+
     enum ResizeAnchor {
         case topLeft
     }
@@ -24,11 +27,11 @@ final class Canvas {
     var onInvalidate: ((_ rect: CGRect) -> Void)?
 
     init() {
-        guard let bitmap = try? Self.makeBitmap(size: CGSize(width: 800, height: 600)) else {
+        guard let bitmap = try? Self.makeBitmap(size: Self.defaultSize) else {
             preconditionFailure("Cannot allocate the default canvas")
         }
         self.bitmap = bitmap
-        bitmap.setFillColor(gray: 1, alpha: 1)
+        bitmap.setFillColor(Self.white)
         bitmap.fill(bounds)
     }
 
@@ -37,6 +40,12 @@ final class Canvas {
     }
 
     var image: CGImage { Self.snapshot(bitmap) }
+    var bitmapByteCount: Int { bitmap.bytesPerRow * bitmap.height }
+
+    static func bitmapByteCount(for size: CGSize) throws(BitmapError) -> Int {
+        let layout = try BitmapLayout(size: size)
+        return layout.bytesPerRow * layout.height
+    }
 
     /// Draw in top-left canvas coordinates. The context is backed only by the
     /// dirty region, so even resetting its clip cannot modify neighboring pixels.
@@ -122,13 +131,30 @@ final class Canvas {
         if let onReplace { onReplace(oldBitmap, image) }
     }
 
-    private static func makeBitmap(size: CGSize) throws(BitmapError) -> CGContext {
-        guard let width = Int(exactly: size.width), let height = Int(exactly: size.height),
-              width > 0, height > 0, width <= Int.max / 4 / height else {
-            throw .invalidSize
+    private struct BitmapLayout {
+        let width: Int
+        let height: Int
+        let bytesPerRow: Int
+
+        init(size: CGSize) throws(BitmapError) {
+            // Choose a stride explicitly so size queries and snapshots include identical padding.
+            let alignment = 16
+            guard let width = Int(exactly: size.width), let height = Int(exactly: size.height),
+                  width > 0, height > 0, width <= (Int.max - (alignment - 1)) / 4 else {
+                throw .invalidSize
+            }
+            let stride = ((width * 4 + alignment - 1) / alignment) * alignment
+            guard stride <= Int.max / height else { throw .invalidSize }
+            self.width = width
+            self.height = height
+            self.bytesPerRow = stride
         }
+    }
+
+    private static func makeBitmap(size: CGSize) throws(BitmapError) -> CGContext {
+        let layout = try BitmapLayout(size: size)
         guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: layout.width, height: layout.height, bitsPerComponent: 8, bytesPerRow: layout.bytesPerRow,
             space: colorSpace,
             bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {

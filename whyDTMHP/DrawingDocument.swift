@@ -29,18 +29,55 @@ final class DrawingDocument: NSDocument {
         addWindowController(NSWindowController(window: window))
     }
 
+    func prepareNewCanvas(size: CGSize) throws {
+        guard size != canvas.bounds.size else { return }
+        try withoutUndoRegistration {
+            try canvas.resize(to: size, anchor: .topLeft, fill: Canvas.white)
+        }
+    }
+
+    @IBAction func resizeCanvas(_ sender: Any?) {
+        guard let window = windowForSheet, window.attachedSheet == nil else { return }
+        CanvasSizeSheet(title: "Canvas Size", confirmTitle: "Resize", size: canvas.bounds.size)
+            .present(on: window) { [weak self, weak window] size in
+                guard let self, let window, let size, size != canvas.bounds.size else { return }
+                do {
+                    guard try canvasHistory?.canRecordResize(to: size) == true else {
+                        let alert = NSAlert()
+                        alert.messageText = "Canvas Size Not Changed"
+                        alert.informativeText = "This resize is too large to undo within the undo memory limit. "
+                            + "Your canvas and undo history are unchanged."
+                        alert.addMonochromeDefaultButton(withTitle: "OK")
+                        alert.beginAcknowledgmentSheet(for: window)
+                        return
+                    }
+                    canvas.beginGroup(name: "Canvas Size")
+                    defer { canvas.endGroup() }
+                    try canvas.resize(to: size, anchor: .topLeft, fill: Canvas.white)
+                } catch {
+                    presentError(error)
+                }
+            }
+    }
+
     override func read(from data: Data, ofType typeName: String) throws {
         let image = try ImageFile.decode(data, type: typeName)
         // AppKit reads on the main thread unless the document opts into concurrent reads.
         try MainActor.assumeIsolated {
-            let manager = undoManager
-            manager?.disableUndoRegistration()
-            defer { manager?.enableUndoRegistration() }
-            try canvas.replace(with: image)
+            try withoutUndoRegistration {
+                try canvas.replace(with: image)
+            }
         }
     }
 
     override func data(ofType typeName: String) throws -> Data {
         try ImageFile.encode(canvas.image, type: typeName)
+    }
+
+    private func withoutUndoRegistration(_ update: () throws -> Void) rethrows {
+        let manager = undoManager
+        manager?.disableUndoRegistration()
+        defer { manager?.enableUndoRegistration() }
+        try update()
     }
 }
