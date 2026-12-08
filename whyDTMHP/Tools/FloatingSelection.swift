@@ -35,12 +35,12 @@ struct FloatingSelection {
     @MainActor
     func drawPreview(in context: CGContext) {
         if let lift {
-            context.setFillColor(Chrome.workspace.cgColor)
+            context.setFillColor(Canvas.white)
             context.fill(lift.rect)
             context.setFillColor(lift.color)
             context.fill(lift.rect)
         }
-        context.setFillColor(Chrome.workspace.cgColor)
+        context.setFillColor(Canvas.white)
         context.fill(rect)
         drawPixels(in: context)
     }

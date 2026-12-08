@@ -68,7 +68,7 @@ extension NSAlert {
     @discardableResult
     func addMonochromeDefaultButton(withTitle title: String) -> NSButton {
         let button = addButton(withTitle: title)
-        button.bezelColor = .darkGray
+        button.bezelColor = Chrome.divider
         return button
     }
 
@@ -98,7 +98,7 @@ private final class DimensionField: NSTextField {
         guard currentEditor() != nil else { return }
         let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 5, yRadius: 5)
         outline.lineWidth = 2
-        NSColor.labelColor.setStroke()
+        Chrome.ink.setStroke()
         outline.stroke()
     }
 }
@@ -107,7 +107,7 @@ private final class DimensionCell: NSTextFieldCell {
     override func setUpFieldEditorAttributes(_ text: NSText) -> NSText {
         let editor = super.setUpFieldEditorAttributes(text)
         if let view = editor as? NSTextView {
-            view.selectedTextAttributes = [.backgroundColor: NSColor.lightGray, .foregroundColor: NSColor.black]
+            view.selectedTextAttributes = [.backgroundColor: Chrome.divider, .foregroundColor: Chrome.ink]
         }
         return editor
     }

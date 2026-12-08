@@ -17,6 +17,7 @@ final class ChromeTests: XCTestCase {
         let state = ToolState(registry: ToolRegistry(tools: [StrokeProbe(key: "p"), StrokeProbe(key: "b")]))
         let canvas = CanvasView(canvas: Canvas(), toolState: state)
         let toolbar = ToolBar(context: canvas.toolContext)
+        toolbar.appearance = NSAppearance(named: .aqua)
         toolbar.frame.size = NSSize(width: 36, height: 100)
         toolbar.layoutSubtreeIfNeeded()
         let buttons = toolbar.subviews.compactMap { $0 as? ToolButton }
@@ -46,6 +47,7 @@ final class ChromeTests: XCTestCase {
     @MainActor
     func testToolSymbolsRenderUpright() throws {
         let button = ToolButton(tool: UpArrowProbe())
+        button.appearance = NSAppearance(named: .aqua)
         button.frame = NSRect(x: 0, y: 0, width: 32, height: 32)
         let bitmap = try XCTUnwrap(button.bitmapImageRepForCachingDisplay(in: button.bounds))
         button.cacheDisplay(in: button.bounds, to: bitmap)
@@ -119,6 +121,7 @@ final class ChromeTests: XCTestCase {
         defer { document.close() }
         let window = try XCTUnwrap(document.windowControllers.first?.window)
         let view = try XCTUnwrap(window.contentView as? DocumentView)
+        view.appearance = NSAppearance(named: .aqua)
 
         window.setContentSize(NSSize(width: 936, height: 728))
         view.layoutSubtreeIfNeeded()
@@ -153,6 +156,7 @@ final class ChromeTests: XCTestCase {
     func testFlatChromeAllowsSelectedToolAndPaletteColors() throws {
         let state = ToolState(registry: ToolRegistry(tools: [StrokeProbe(key: "p")]))
         let view = DocumentView(canvas: Canvas(), toolState: state)
+        view.appearance = NSAppearance(named: .aqua)
         view.layoutSubtreeIfNeeded()
         let toolbar = try XCTUnwrap(view.subviews.compactMap { $0 as? ToolBar }.first)
         let status = try XCTUnwrap(view.subviews.compactMap { $0 as? StatusBar }.first)
@@ -176,7 +180,7 @@ final class ChromeTests: XCTestCase {
     }
 
     @MainActor
-    private func render(_ view: NSView, rect: NSRect) throws -> NSBitmapImageRep {
+    func render(_ view: NSView, rect: NSRect) throws -> NSBitmapImageRep {
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: rect))
         view.cacheDisplay(in: rect, to: bitmap)
         return bitmap
@@ -188,7 +192,7 @@ final class ChromeTests: XCTestCase {
         return try rgba(bitmap, x: 0, y: 0)
     }
 
-    private func rgba(_ bitmap: NSBitmapImageRep, x: Int, y: Int) throws -> [Int] {
+    func rgba(_ bitmap: NSBitmapImageRep, x: Int, y: Int) throws -> [Int] {
         let pixel = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
         return [pixel.redComponent, pixel.greenComponent, pixel.blueComponent, pixel.alphaComponent]
             .map { Int(($0 * 255).rounded()) }

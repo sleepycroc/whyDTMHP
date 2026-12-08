@@ -274,6 +274,8 @@ class CanvasView: NSView {
         guard !rect.isEmpty, let pixels = image.cropping(to: rect) else { return }
 
         context.saveGState()
+        context.setFillColor(Canvas.white)
+        context.fill(rect)
         context.translateBy(x: rect.minX, y: rect.maxY)
         context.scaleBy(x: 1, y: -1)
         context.interpolationQuality = .none
