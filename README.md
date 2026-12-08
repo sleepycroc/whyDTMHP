@@ -11,6 +11,6 @@ xcodebuild -project whyDTMHP.xcodeproj -scheme whyDTMHP -destination 'platform=m
 xcodebuild -project whyDTMHP.xcodeproj -scheme whyDTMHP -destination 'platform=macOS' test
 ```
 
-To run interactively, open `whyDTMHP.xcodeproj`, select the shared `whyDTMHP` scheme and run it on My Mac. The app opens an untitled document; press Command-N to open another. File reading and writing are not implemented yet.
+To run interactively, open `whyDTMHP.xcodeproj`, select the shared `whyDTMHP` scheme and run it on My Mac. The app opens an untitled document; press Command-N to open another. Use File > Open to open PNG or JPEG images, and File > Save As to choose either format. JPEG saves transparent areas against white.
 
 Git conventions: [docs/contributing/git](docs/contributing/git/)

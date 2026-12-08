@@ -6,26 +6,31 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>whyDTMHP Document</string>
+			<string>PNG</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>io.github.sleepycroc.whydtmhp.document</string>
+				<string>public.png</string>
 			</array>
 			<key>NSDocumentClass</key>
 			<string>DrawingDocument</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
 		</dict>
-	</array>
-	<key>UTExportedTypeDeclarations</key>
-	<array>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>io.github.sleepycroc.whydtmhp.document</string>
-			<key>UTTypeConformsTo</key>
+			<key>CFBundleTypeName</key>
+			<string>JPEG</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSItemContentTypes</key>
 			<array>
-				<string>public.data</string>
+				<string>public.jpeg</string>
 			</array>
+			<key>NSDocumentClass</key>
+			<string>DrawingDocument</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
 		</dict>
 	</array>
 </dict>
