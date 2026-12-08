@@ -12,6 +12,7 @@ struct ToolRegistry {
             BucketTool(),
             EyedropperTool(),
             TextTool(),
+            RectangleSelectionTool(),
         ]
     }
 
