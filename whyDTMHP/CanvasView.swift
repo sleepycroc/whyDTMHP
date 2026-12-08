@@ -1,13 +1,22 @@
 import AppKit
+import Combine
 
 final class CanvasView: NSView {
     private let canvas: Canvas
+    private let toolState: ToolState
+    private var gestureTool: (any Tool)?
+    private var selectionObservation: AnyCancellable?
 
-    init(canvas: Canvas) {
+    init(canvas: Canvas, toolState: ToolState) {
         self.canvas = canvas
+        self.toolState = toolState
         super.init(frame: canvas.bounds)
+        clipsToBounds = true
         canvas.onInvalidate = { [weak self] rect in
             self?.setNeedsDisplay(rect)
+        }
+        selectionObservation = toolState.$currentTool.sink { [weak self] _ in
+            self?.needsDisplay = true
         }
     }
 
@@ -18,17 +27,79 @@ final class CanvasView: NSView {
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    var toolContext: ToolContext {
+        ToolContext(canvas: canvas, state: toolState) { [weak self] in
+            self?.needsDisplay = true
+        }
+    }
 
     /// Takes a view-local point and returns an unclamped, top-left bitmap point.
     func canvasPoint(for viewPoint: NSPoint) -> CGPoint {
         viewPoint // One point per pixel, with matching origins until zoom and pan.
     }
 
+    override func keyDown(with event: NSEvent) {
+        if toolState.currentTool?.keyDown(event, toolContext) == true { return }
+        let reserved: NSEvent.ModifierFlags = [.command, .control, .option]
+        if event.modifierFlags.intersection(reserved).isEmpty,
+           let key = event.charactersIgnoringModifiers, key.count == 1,
+           let character = key.first, toolState.select(key: character) {
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let input = toolEvent(for: event)
+        guard gestureTool == nil, canvas.bounds.contains(input.point),
+              let tool = toolState.currentTool else { return }
+        gestureTool = tool
+        canvas.beginGroup(name: tool.name)
+        tool.mouseDown(input, toolContext)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        gestureTool?.mouseDragged(toolEvent(for: event), toolContext)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let tool = gestureTool else { return }
+        defer { endGesture() }
+        tool.mouseUp(toolEvent(for: event), toolContext)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { endGesture() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    private func endGesture() {
+        guard gestureTool != nil else { return }
+        gestureTool = nil
+        canvas.endGroup()
+    }
+
+    private func toolEvent(for event: NSEvent) -> ToolEvent {
+        let point = canvasPoint(for: convert(event.locationInWindow, from: nil))
+        return ToolEvent(point: point, modifierFlags: event.modifierFlags, clickCount: event.clickCount)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.setFillColor(gray: 0.9, alpha: 1)
-        context.fill(dirtyRect)
+        Chrome.workspace.setFill()
+        dirtyRect.fill()
 
+        drawBitmap(in: dirtyRect, context: context)
+        context.saveGState()
+        context.clip(to: canvas.bounds)
+        toolState.currentTool?.drawOverlay(in: context)
+        context.restoreGState()
+    }
+
+    private func drawBitmap(in dirtyRect: NSRect, context: CGContext) {
         let rect = dirtyRect.intersection(canvas.bounds).integral
         guard !rect.isEmpty, let pixels = canvas.image.cropping(to: rect) else { return }
 

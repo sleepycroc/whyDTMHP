@@ -8,7 +8,9 @@ final class DrawingDocumentTests: XCTestCase {
         let document = DrawingDocument()
         document.makeWindowControllers()
         defer { document.close() }
-        let view = try XCTUnwrap(document.windowControllers.first?.window?.contentView)
+        let content = try XCTUnwrap(document.windowControllers.first?.window?.contentView as? DocumentView)
+        content.layoutSubtreeIfNeeded()
+        let view = content.canvasView
         let pixelRect = CGRect(x: 90, y: 120, width: 1, height: 1)
 
         func renderedRGBA() throws -> [Int] {
