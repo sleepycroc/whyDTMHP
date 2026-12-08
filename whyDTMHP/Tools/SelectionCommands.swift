@@ -10,11 +10,24 @@ extension ToolContext {
 
 extension CanvasView: NSUserInterfaceValidations {
     @objc func cut(_ sender: Any?) {
-        (toolContext.state.currentTool as? RectangleSelectionTool)?.cut(to: .general, toolContext)
+        (toolContext.state.currentTool as? RectangleSelectionTool)?.cut(to: commandPasteboard, toolContext)
     }
 
     @objc func copy(_ sender: Any?) {
-        (toolContext.state.currentTool as? RectangleSelectionTool)?.copy(to: .general, toolContext)
+        guard acceptsImageTransfer else { return }
+        let context = toolContext
+        if let selection = context.state.currentTool as? RectangleSelectionTool, selection.canEditSelection {
+            selection.copy(to: commandPasteboard, context)
+        } else {
+            ImagePasteboard.write(context.canvas.image, to: commandPasteboard)
+        }
+    }
+
+    @objc func paste(_ sender: Any?) {
+        guard acceptsImageTransfer, !visibleRect.isEmpty,
+              let image = ImagePasteboard.read(from: commandPasteboard) else { return }
+        let point = canvasPoint(for: visibleRect.origin)
+        toolContext.placeFloating(image: image, at: CGPoint(x: max(0, point.x), y: max(0, point.y)))
     }
 
     @objc func delete(_ sender: Any?) {
@@ -29,8 +42,12 @@ extension CanvasView: NSUserInterfaceValidations {
 
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
-        case #selector(cut(_:)), #selector(copy(_:)), #selector(delete(_:)):
+        case #selector(cut(_:)), #selector(delete(_:)):
             (toolContext.state.currentTool as? RectangleSelectionTool)?.canEditSelection == true
+        case #selector(copy(_:)):
+            acceptsImageTransfer
+        case #selector(paste(_:)):
+            acceptsImageTransfer && !visibleRect.isEmpty && ImagePasteboard.containsImage(on: commandPasteboard)
         case #selector(selectAll(_:)):
             toolContext.state.registry.tools.contains { $0 is RectangleSelectionTool }
         default:

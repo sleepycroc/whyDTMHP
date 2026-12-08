@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import UniformTypeIdentifiers
 
 @MainActor
 final class RectangleSelectionTool: Tool {
@@ -237,11 +236,8 @@ final class RectangleSelectionTool: Tool {
         case let .marquee(rect): canvas.image.cropping(to: rect)
         case let .floating(pixels): pixels.image
         }
-        guard let image, let data = try? ImageFile.encode(image, type: UTType.png.identifier) else { return false }
-        let item = NSPasteboardItem()
-        guard item.setData(data, forType: .png) else { return false }
-        pasteboard.clearContents()
-        return pasteboard.writeObjects([item])
+        guard let image else { return false }
+        return ImagePasteboard.write(image, to: pasteboard)
     }
 
     private func pixel(at point: CGPoint) -> CGPoint {
