@@ -4,6 +4,24 @@ import XCTest
 
 extension ChromeTests {
     @MainActor
+    func testSheetDefaultButtonUsesTheAdaptiveMonochromeTint() throws {
+        let alert = NSAlert()
+        let button = alert.addMonochromeDefaultButton(withTitle: "OK")
+        for (name, shade) in [(NSAppearance.Name.aqua, 0.70), (.darkAqua, 0.30)] {
+            let appearance = try XCTUnwrap(NSAppearance(named: name))
+            appearance.performAsCurrentDrawingAppearance {
+                guard let tint = button.bezelColor?.usingColorSpace(.sRGB) else {
+                    XCTFail("The default button has no sRGB tint")
+                    return
+                }
+                XCTAssertEqual(tint.redComponent, shade, accuracy: 0.01)
+                XCTAssertEqual(tint.greenComponent, shade, accuracy: 0.01)
+                XCTAssertEqual(tint.blueComponent, shade, accuracy: 0.01)
+            }
+        }
+    }
+
+    @MainActor
     func testDarkAppearanceInvertsChromeWithoutRecoloringCanvasOrSwatches() throws {
         let canvas = Canvas()
         let painted = CGRect(x: 10, y: 10, width: 12, height: 12)
