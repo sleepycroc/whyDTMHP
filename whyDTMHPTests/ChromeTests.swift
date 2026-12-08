@@ -2,6 +2,15 @@ import AppKit
 import XCTest
 @testable import whyDTMHP
 
+@MainActor
+private final class UpArrowProbe: Tool {
+    let key: Character = "u"
+    let symbolName = "arrow.up"
+    func mouseDown(_ event: ToolEvent, _ context: ToolContext) {}
+    func mouseDragged(_ event: ToolEvent, _ context: ToolContext) {}
+    func mouseUp(_ event: ToolEvent, _ context: ToolContext) {}
+}
+
 final class ChromeTests: XCTestCase {
     @MainActor
     func testSelectedButtonReportsAndRendersInversion() throws {
@@ -32,6 +41,21 @@ final class ChromeTests: XCTestCase {
         let minimumContrast = 128
         XCTAssertGreaterThanOrEqual(255 - normalMinimum, minimumContrast, "The inactive symbol is dark. \(inkEvidence)")
         XCTAssertGreaterThanOrEqual(invertedMaximum, minimumContrast, "The selected symbol is light. \(inkEvidence)")
+    }
+
+    @MainActor
+    func testToolSymbolsRenderUpright() throws {
+        let button = ToolButton(tool: UpArrowProbe())
+        button.frame = NSRect(x: 0, y: 0, width: 32, height: 32)
+        let bitmap = try XCTUnwrap(button.bitmapImageRepForCachingDisplay(in: button.bounds))
+        button.cacheDisplay(in: button.bounds, to: bitmap)
+        // Row 0 of the bitmap is the top of the button. An upright up-arrow is widest at its head.
+        let inkPerRow = (0..<bitmap.pixelsHigh).map { y in
+            (0..<bitmap.pixelsWide).filter { x in (bitmap.colorAt(x: x, y: y)?.redComponent ?? 1) < 0.5 }.count
+        }
+        let widest = try XCTUnwrap(inkPerRow.indices.max { inkPerRow[$0] < inkPerRow[$1] })
+        XCTAssertGreaterThan(inkPerRow[widest], 0, "The symbol rendered no ink")
+        XCTAssertLessThan(widest, bitmap.pixelsHigh / 2, "The arrowhead must be in the top half: \(inkPerRow)")
     }
 
     @MainActor
