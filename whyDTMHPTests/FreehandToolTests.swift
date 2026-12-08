@@ -150,7 +150,7 @@ final class FreehandToolTests: XCTestCase {
         canvas.edit(dirtyRect: canvas.bounds) { $0.clear(canvas.bounds) }
         let state = ToolState()
         state.size = size
-        return ToolContext(canvas: canvas, state: state, invalidateOverlay: {})
+        return ToolContext(canvas: canvas, state: state, invalidateOverlay: {}, invalidateOverlayRect: { _ in })
     }
 
     private func event(_ x: CGFloat, _ y: CGFloat) -> ToolEvent {

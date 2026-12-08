@@ -14,6 +14,7 @@ final class Canvas {
     private static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     private var bitmap: CGContext
     private var isEditing = false
+    private var groupIsOpen = false
 
     /// The integral, clipped canvas rect and immutable local snapshots of its pixels.
     var onEdit: ((_ rect: CGRect, _ before: CGImage, _ after: CGImage) -> Void)?
@@ -92,8 +93,27 @@ final class Canvas {
         install(replacement, replacing: image)
     }
 
-    func beginGroup(name: String) { onBeginGroup?(name) }
-    func endGroup() { onEndGroup?() }
+    func beginGroup(name: String) {
+        precondition(!groupIsOpen, "Canvas groups cannot be nested")
+        groupIsOpen = true
+        onBeginGroup?(name)
+    }
+
+    func endGroup() {
+        groupIsOpen = false
+        onEndGroup?()
+    }
+
+    /// Joins the current gesture if one already owns the undo group.
+    func withEditGroup(name: String, _ edit: () -> Void) {
+        if groupIsOpen {
+            edit()
+            return
+        }
+        beginGroup(name: name)
+        defer { endGroup() }
+        edit()
+    }
 
     private func install(_ replacement: CGContext, replacing oldBitmap: CGImage) {
         let oldBounds = bounds
