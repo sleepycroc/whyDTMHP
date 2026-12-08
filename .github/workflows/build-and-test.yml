@@ -1,0 +1,53 @@
+name: Build and test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-and-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: macOS build and test
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select newest installed Xcode
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apps=(/Applications/Xcode*.app)
+          printf 'Installed Xcode apps:\n'
+          printf '  %s\n' "${apps[@]}"
+
+          candidates=$(
+            for app in "${apps[@]}"; do
+              developer_dir="$app/Contents/Developer"
+              version_output=$(DEVELOPER_DIR="$developer_dir" xcodebuild -version)
+              read -r _ version <<< "$version_output"
+              if [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] && (( ${version%%.*} >= 26 )); then
+                printf '%s\t%s\n' "$version" "$developer_dir"
+              fi
+            done | LC_ALL=C sort -V
+          )
+          if [[ -z "$candidates" ]]; then
+            echo '::error::No Xcode 26 or newer found under /Applications.'
+            exit 1
+          fi
+          newest=${candidates##*$'\n'}
+          export DEVELOPER_DIR="${newest#*$'\t'}"
+          printf 'DEVELOPER_DIR=%s\n' "$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          printf 'Selected %s\n' "$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun swift --version
+      - name: Build and run XCTest
+        run: xcodebuild -project whyDTMHP.xcodeproj -scheme whyDTMHP -destination 'platform=macOS' test
