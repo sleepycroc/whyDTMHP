@@ -113,6 +113,26 @@ final class CanvasViewportTests: XCTestCase {
     }
 
     @MainActor
+    func testSpaceDuringWorkspaceDragPansWithoutOpeningAToolGroup() throws {
+        let canvas = Canvas()
+        let view = CanvasView(canvas: canvas, toolState: ToolState())
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = view
+        let start = NSPoint(x: 850, y: 50)
+        let end = NSPoint(x: 870, y: 65)
+        canvas.onBeginGroup = { _ in XCTFail("A drag starting outside the bitmap must not start a tool group") }
+
+        view.mouseDown(with: try mouse(.leftMouseDown, at: view.convert(start, to: nil)))
+        view.keyDown(with: try key(" ", ofType: .keyDown))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, at: view.convert(end, to: nil)))
+        view.mouseUp(with: try mouse(.leftMouseUp, at: view.convert(end, to: nil)))
+        view.keyUp(with: try key(" ", ofType: .keyUp))
+
+        XCTAssertEqual(view.canvasPoint(for: end), start)
+    }
+
+    @MainActor
     func testActiveKeyboardCaptureReceivesSpaceWithoutStartingPan() throws {
         let tool = StrokeProbe(key: "t")
         tool.capturesKeyboard = true

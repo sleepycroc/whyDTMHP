@@ -2,14 +2,20 @@ import AppKit
 import Combine
 
 class CanvasView: NSView {
-    private struct ToolGesture {
-        let tool: any Tool
+    private struct PointerDrag {
+        enum Route {
+            case workspace
+            case tool(any Tool)
+            case pan
+        }
+
         var location: NSPoint
+        var route: Route
     }
 
     private let canvas: Canvas
     private let toolState: ToolState
-    private var toolGesture: ToolGesture?
+    private var pointerDrag: PointerDrag?
     private var selectionObservation: AnyCancellable?
     private var windowObservation: AnyCancellable?
     private var viewport = CanvasViewport() {
@@ -18,7 +24,6 @@ class CanvasView: NSView {
         }
     }
     private var spaceHeld = false
-    private var lastPanPoint: NSPoint?
 
     init(canvas: Canvas, toolState: ToolState) {
         self.canvas = canvas
@@ -95,10 +100,9 @@ class CanvasView: NSView {
                 return
             }
             spaceHeld = true
-            if let stroke = toolGesture {
-                stroke.tool.cancelGesture(toolContext)
-                endGesture()
-                lastPanPoint = stroke.location
+            if let drag = pointerDrag {
+                pointerDrag?.route = .pan
+                if case let .tool(tool) = drag.route { cancelToolGesture(tool) }
             }
             updatePanCursor()
             return
@@ -124,50 +128,54 @@ class CanvasView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
+        guard pointerDrag == nil else { return }
+        let location = viewPoint(for: event)
         if spaceHeld {
-            // Keep the gesture owned by pan until mouse-up, even if Space is released.
-            lastPanPoint = viewPoint(for: event)
+            pointerDrag = PointerDrag(location: location, route: .pan)
             updatePanCursor()
             return
         }
-        let location = viewPoint(for: event)
         let input = toolEvent(for: event, at: location)
-        guard toolGesture == nil, canvas.bounds.contains(input.point),
-              let tool = toolState.currentTool else { return }
-        toolGesture = ToolGesture(tool: tool, location: location)
+        guard canvas.bounds.contains(input.point), let tool = toolState.currentTool else {
+            pointerDrag = PointerDrag(location: location, route: .workspace)
+            return
+        }
+        pointerDrag = PointerDrag(location: location, route: .tool(tool))
         toolState.beginGesture()
         canvas.beginGroup(name: tool.name)
         tool.mouseDown(input, toolContext)
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard let drag = pointerDrag else { return }
         let point = viewPoint(for: event)
-        if let previous = lastPanPoint {
-            viewport.pan(by: CGVector(dx: point.x - previous.x, dy: point.y - previous.y))
-            lastPanPoint = point
-            return
+        pointerDrag?.location = point
+        switch drag.route {
+        case .workspace:
+            break
+        case let .tool(tool):
+            tool.mouseDragged(toolEvent(for: event, at: point), toolContext)
+        case .pan:
+            viewport.pan(by: CGVector(dx: point.x - drag.location.x, dy: point.y - drag.location.y))
         }
-        guard let stroke = toolGesture else { return }
-        toolGesture?.location = point
-        stroke.tool.mouseDragged(toolEvent(for: event, at: point), toolContext)
     }
 
     override func mouseUp(with event: NSEvent) {
-        if lastPanPoint != nil {
-            lastPanPoint = nil
+        guard let drag = pointerDrag else { return }
+        pointerDrag = nil
+        switch drag.route {
+        case .workspace:
+            break
+        case let .tool(tool):
+            tool.mouseUp(toolEvent(for: event, at: viewPoint(for: event)), toolContext)
+            endToolGesture()
+        case .pan:
             updatePanCursor()
-            return
         }
-        guard let stroke = toolGesture else { return }
-        defer { endGesture() }
-        stroke.tool.mouseUp(toolEvent(for: event, at: viewPoint(for: event)), toolContext)
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow !== window {
-            endGesture()
-            resetPanInput()
-        }
+        if newWindow !== window { resetInput() }
         super.viewWillMove(toWindow: newWindow)
     }
 
@@ -175,13 +183,13 @@ class CanvasView: NSView {
         super.viewDidMoveToWindow()
         windowObservation = window.map { window in
             NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification, object: window)
-                .sink { [weak self] _ in self?.resetPanInput() }
+                .sink { [weak self] _ in self?.resetInput() }
         }
     }
 
     override func resignFirstResponder() -> Bool {
         guard super.resignFirstResponder() else { return false }
-        resetPanInput()
+        resetInput()
         return true
     }
 
@@ -191,7 +199,7 @@ class CanvasView: NSView {
     }
 
     private var panCursor: NSCursor? {
-        if lastPanPoint != nil { return .closedHand }
+        if case .pan? = pointerDrag?.route { return .closedHand }
         if spaceHeld { return .openHand }
         return nil
     }
@@ -200,21 +208,26 @@ class CanvasView: NSView {
         guard let window else { return }
         window.invalidateCursorRects(for: self)
         let pointer = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        if window.isKeyWindow, visibleRect.contains(pointer) || lastPanPoint != nil {
+        if window.isKeyWindow, visibleRect.contains(pointer) || panCursor == .closedHand {
             (panCursor ?? .arrow).set()
         }
     }
 
-    private func resetPanInput() {
-        guard spaceHeld || lastPanPoint != nil else { return }
+    private func resetInput() {
+        guard spaceHeld || pointerDrag != nil else { return }
+        let route = pointerDrag?.route
         spaceHeld = false
-        lastPanPoint = nil
+        pointerDrag = nil
+        if case let .tool(tool)? = route { cancelToolGesture(tool) }
         updatePanCursor()
     }
 
-    private func endGesture() {
-        guard toolGesture != nil else { return }
-        toolGesture = nil
+    private func cancelToolGesture(_ tool: any Tool) {
+        tool.cancelGesture(toolContext)
+        endToolGesture()
+    }
+
+    private func endToolGesture() {
         canvas.endGroup()
         toolState.finishGesture()
     }

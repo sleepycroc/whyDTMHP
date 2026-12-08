@@ -48,6 +48,10 @@ final class FreehandTool: Tool {
 
     func mouseUp(_ event: ToolEvent, _ context: ToolContext) {
         extend(to: event.point, in: context)
+        cancelGesture(context)
+    }
+
+    func cancelGesture(_ context: ToolContext) {
         previousPoint = nil
     }
 

@@ -116,6 +116,37 @@ final class ShapeToolTests: XCTestCase {
     }
 
     @MainActor
+    func testSpaceHandoffErasesRectanglePreviewWithoutCommitting() throws {
+        let canvas = Canvas()
+        let state = ToolState()
+        let view = CanvasView(canvas: canvas, toolState: state)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = view
+        XCTAssertTrue(state.select(key: "r"))
+        state.size = 4
+        let blank = try bytes(canvas.image)
+        let drag = CGPoint(x: 56, y: 30)
+        let end = CGPoint(x: 66, y: 40)
+        let preview = CGPoint(x: 32, y: 12)
+
+        try send(.leftMouseDown, CGPoint(x: 12, y: 12), to: view)
+        try send(.leftMouseDragged, drag, to: view)
+        XCTAssertEqual(try rgb(view, at: preview), [0, 0, 0])
+
+        view.needsDisplay = false
+        view.keyDown(with: try spaceEvent(.keyDown))
+        XCTAssertTrue(view.needsDisplay, "Cancellation must schedule a redraw before the pointer moves")
+        try send(.leftMouseDragged, end, to: view)
+        try send(.leftMouseUp, end, to: view)
+        view.keyUp(with: try spaceEvent(.keyUp))
+
+        XCTAssertEqual(view.canvasPoint(for: end), drag)
+        XCTAssertEqual(try rgb(view, at: CGPoint(x: 42, y: 22)), [255, 255, 255],
+                       "The preview must not follow the bitmap after cancellation")
+        XCTAssertEqual(try bytes(canvas.image), blank)
+    }
+
+    @MainActor
     func testFillToggleInToolbarRendersMonochromeAndSwitchesShapeInteriors() throws {
         let canvas = Canvas()
         let state = ToolState()
@@ -173,6 +204,13 @@ final class ShapeToolTests: XCTestCase {
 
     private func event(_ point: CGPoint, shift: Bool = false) -> ToolEvent {
         ToolEvent(point: point, modifierFlags: shift ? [.shift] : [], clickCount: 1)
+    }
+
+    private func spaceEvent(_ type: NSEvent.EventType) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49
+        ))
     }
 
     @MainActor
