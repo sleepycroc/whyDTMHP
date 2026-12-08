@@ -13,6 +13,8 @@ enum AppMenus {
         file.addItem(.separator())
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         file.addItem(withTitle: "Save…", action: #selector(NSDocument.save(_:)), keyEquivalent: "s")
+        let saveAs = file.addItem(withTitle: "Save As…", action: #selector(NSDocument.saveAs(_:)), keyEquivalent: "s")
+        saveAs.keyEquivalentModifierMask = [.command, .shift]
 
         let edit = addMenu("Edit", to: mainMenu)
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")

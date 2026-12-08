@@ -19,10 +19,17 @@ final class DrawingDocument: NSDocument {
     }
 
     override func read(from data: Data, ofType typeName: String) throws {
-        throw CocoaError(.fileReadUnsupportedScheme)
+        let image = try ImageFile.decode(data, type: typeName)
+        // AppKit reads on the main thread unless the document opts into concurrent reads.
+        try MainActor.assumeIsolated {
+            let manager = undoManager
+            manager?.disableUndoRegistration()
+            defer { manager?.enableUndoRegistration() }
+            try canvas.replace(with: image)
+        }
     }
 
     override func data(ofType typeName: String) throws -> Data {
-        throw CocoaError(.fileWriteUnsupportedScheme)
+        try ImageFile.encode(canvas.image, type: typeName)
     }
 }
