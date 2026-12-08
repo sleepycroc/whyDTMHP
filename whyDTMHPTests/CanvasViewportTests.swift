@@ -47,6 +47,23 @@ final class CanvasViewportTests: XCTestCase {
     }
 
     @MainActor
+    func testMagnifyEventZoomsCanvasAroundItsWindowLocation() {
+        let view = CanvasView(canvas: Canvas(), toolState: ToolState())
+        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = view
+        let anchor = NSPoint(x: 120, y: 90)
+        let sample = NSPoint(x: 180, y: 150)
+        let event = MagnifyEvent(location: view.convert(anchor, to: nil), amount: 0.5)
+
+        view.magnify(with: event)
+
+        XCTAssertEqual(view.canvasPoint(for: anchor).x, 120, accuracy: 0.00001)
+        XCTAssertEqual(view.canvasPoint(for: anchor).y, 90, accuracy: 0.00001)
+        XCTAssertEqual(view.canvasPoint(for: sample).x, 160, accuracy: 0.00001)
+        XCTAssertEqual(view.canvasPoint(for: sample).y, 130, accuracy: 0.00001)
+    }
+
+    @MainActor
     func testSpaceDragPansWithoutEditingEvenIfSpaceIsReleasedBeforeMouseUp() throws {
         let canvas = Canvas()
         let state = ToolState(registry: ToolRegistry(tools: [StrokeProbe(key: "p")]))
@@ -66,6 +83,54 @@ final class CanvasViewportTests: XCTestCase {
 
         XCTAssertEqual(view.canvasPoint(for: end), start)
         XCTAssertEqual(try XCTUnwrap(canvas.image.dataProvider?.data) as Data, before)
+    }
+
+    @MainActor
+    func testSpaceDuringStrokeEndsToolGroupBeforePanningWithoutFurtherEdits() throws {
+        let canvas = Canvas()
+        let tool = StrokeProbe(key: "p")
+        let view = CanvasView(canvas: canvas, toolState: ToolState(registry: ToolRegistry(tools: [tool])))
+        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = view
+        let start = NSPoint(x: 30, y: 30)
+        let end = NSPoint(x: 45, y: 55)
+        var trace: [String] = []
+        canvas.onBeginGroup = { _ in trace.append("begin") }
+        canvas.onEndGroup = { trace.append("end") }
+        canvas.onEdit = { _, _, _ in trace.append("edit") }
+        tool.onInput = { phase, _ in trace.append(phase) }
+
+        view.mouseDown(with: try mouse(.leftMouseDown, at: view.convert(start, to: nil)))
+        let afterMouseDown = try XCTUnwrap(canvas.image.dataProvider?.data) as Data
+        view.keyDown(with: try key(" ", ofType: .keyDown))
+        XCTAssertEqual(trace, ["begin", "down", "edit", "cancel", "end"])
+        view.mouseDragged(with: try mouse(.leftMouseDragged, at: view.convert(end, to: nil)))
+        view.mouseUp(with: try mouse(.leftMouseUp, at: view.convert(end, to: nil)))
+
+        XCTAssertEqual(trace, ["begin", "down", "edit", "cancel", "end"])
+        XCTAssertEqual(view.canvasPoint(for: end), start)
+        XCTAssertEqual(try XCTUnwrap(canvas.image.dataProvider?.data) as Data, afterMouseDown)
+    }
+
+    @MainActor
+    func testActiveKeyboardCaptureReceivesSpaceWithoutStartingPan() throws {
+        let tool = StrokeProbe(key: "t")
+        tool.capturesKeyboard = true
+        let view = CanvasView(canvas: Canvas(), toolState: ToolState(registry: ToolRegistry(tools: [tool])))
+        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = view
+        let start = NSPoint(x: 30, y: 30)
+        let end = NSPoint(x: 45, y: 55)
+
+        for character in "two words" {
+            view.keyDown(with: try key(String(character), ofType: .keyDown))
+        }
+        view.mouseDown(with: try mouse(.leftMouseDown, at: view.convert(start, to: nil)))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, at: view.convert(end, to: nil)))
+        view.mouseUp(with: try mouse(.leftMouseUp, at: view.convert(end, to: nil)))
+
+        XCTAssertEqual(tool.enteredText, "two words")
+        XCTAssertEqual(view.canvasPoint(for: end), end)
     }
 
     @MainActor
@@ -117,4 +182,21 @@ final class CanvasViewportTests: XCTestCase {
             context: nil, eventNumber: 0, clickCount: 1, pressure: 1
         ))
     }
+}
+
+private final class MagnifyEvent: NSEvent, @unchecked Sendable {
+    private let location: NSPoint
+    private let amount: CGFloat
+
+    init(location: NSPoint, amount: CGFloat) {
+        self.location = location
+        self.amount = amount
+        super.init()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var type: NSEvent.EventType { .magnify }
+    override var locationInWindow: NSPoint { location }
+    override var magnification: CGFloat { amount }
 }
