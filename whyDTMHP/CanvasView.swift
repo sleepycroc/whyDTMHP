@@ -15,6 +15,7 @@ class CanvasView: NSView {
 
     private let canvas: Canvas
     private let toolState: ToolState
+    private let pasteboard: NSPasteboard?
     private var pointerDrag: PointerDrag?
     private var selectionObservation: AnyCancellable?
     private var windowObservation: AnyCancellable?
@@ -25,11 +26,13 @@ class CanvasView: NSView {
     }
     private var spaceHeld = false
 
-    init(canvas: Canvas, toolState: ToolState) {
+    init(canvas: Canvas, toolState: ToolState, pasteboard: NSPasteboard? = nil) {
         self.canvas = canvas
         self.toolState = toolState
+        self.pasteboard = pasteboard
         super.init(frame: canvas.bounds)
         clipsToBounds = true
+        registerForDraggedTypes(ImagePasteboard.dropTypes)
         canvas.onInvalidate = { [weak self] in self?.invalidateBitmapRect($0) }
         selectionObservation = toolState.$currentTool.sink { [weak self] _ in
             self?.needsDisplay = true
@@ -44,6 +47,9 @@ class CanvasView: NSView {
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+
+    var commandPasteboard: NSPasteboard { pasteboard ?? .general }
+    var acceptsImageTransfer: Bool { pointerDrag == nil }
 
     var toolContext: ToolContext {
         ToolContext(
@@ -91,6 +97,31 @@ class CanvasView: NSView {
         let pointsPerUnit: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 16
         viewport.pan(by: CGVector(dx: event.scrollingDeltaX * pointsPerUnit,
                                   dy: -event.scrollingDeltaY * pointsPerUnit))
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let pasteboard = sender.draggingPasteboard
+        guard acceptsImageTransfer, sender.draggingSourceOperationMask.contains(.copy),
+              ImagePasteboard.containsImage(on: pasteboard) || ImagePasteboard.containsImageFile(on: pasteboard)
+        else { return [] }
+        return .copy
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        acceptsImageTransfer && canvas.bounds.contains(canvasPoint(for: convert(sender.draggingLocation, from: nil)))
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        placeDroppedImage(from: sender.draggingPasteboard, atWindowPoint: sender.draggingLocation)
+    }
+
+    func placeDroppedImage(from pasteboard: NSPasteboard, atWindowPoint windowPoint: NSPoint) -> Bool {
+        let point = canvasPoint(for: convert(windowPoint, from: nil))
+        guard acceptsImageTransfer, canvas.bounds.contains(point),
+              let image = ImagePasteboard.readDrop(from: pasteboard) else { return false }
+        window?.makeFirstResponder(self)
+        toolContext.placeFloating(image: image, at: point)
+        return true
     }
 
     override func keyDown(with event: NSEvent) {

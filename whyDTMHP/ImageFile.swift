@@ -7,8 +7,21 @@ enum ImageFile {
         guard type == UTType.png.identifier || type == UTType.jpeg.identifier else {
             throw CocoaError(.fileReadUnknown)
         }
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              CGImageSourceGetType(source) == type as CFString,
+        return try decode(CGImageSourceCreateWithData(data as CFData, nil), expectedType: type)
+    }
+
+    static func decode(_ data: Data) throws -> CGImage {
+        try decode(CGImageSourceCreateWithData(data as CFData, nil))
+    }
+
+    static func decode(contentsOf url: URL) throws -> CGImage {
+        // A dropped file can disappear while its image is still floating.
+        try decode(Data(contentsOf: url))
+    }
+
+    private static func decode(_ source: CGImageSource?, expectedType: String? = nil) throws -> CGImage {
+        guard let source,
+              expectedType.map({ CGImageSourceGetType(source) == $0 as CFString }) ?? true,
               CGImageSourceGetStatus(source) == .statusComplete,
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw CocoaError(.fileReadCorruptFile)

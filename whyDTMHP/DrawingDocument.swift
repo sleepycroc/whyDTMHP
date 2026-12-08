@@ -12,6 +12,13 @@ final class DrawingDocument: NSDocument {
         super.init()
         undoManager = CanvasUndoManager()
         canvasHistory = CanvasHistory(canvas: canvas, document: self)
+        canvas.onUndoBudgetExceeded = { [weak self] in
+            // Let the tool switch or mouse handler finish before the sheet takes focus.
+            Task { @MainActor [weak self] in
+                guard let self, let window = windowForSheet else { return }
+                showUndoLimitRefusal(title: "Image Not Placed", operation: "image placement", in: window)
+            }
+        }
     }
 
     override func makeWindowControllers() {
@@ -43,12 +50,7 @@ final class DrawingDocument: NSDocument {
                 guard let self, let window, let size, size != canvas.bounds.size else { return }
                 do {
                     guard try canvasHistory?.canRecordResize(to: size) == true else {
-                        let alert = NSAlert()
-                        alert.messageText = "Canvas Size Not Changed"
-                        alert.informativeText = "This resize is too large to undo within the undo memory limit. "
-                            + "Your canvas and undo history are unchanged."
-                        alert.addMonochromeDefaultButton(withTitle: "OK")
-                        alert.beginAcknowledgmentSheet(for: window)
+                        showUndoLimitRefusal(title: "Canvas Size Not Changed", operation: "resize", in: window)
                         return
                     }
                     canvas.beginGroup(name: "Canvas Size")
@@ -58,6 +60,15 @@ final class DrawingDocument: NSDocument {
                     presentError(error)
                 }
             }
+    }
+
+    private func showUndoLimitRefusal(title: String, operation: String, in window: NSWindow) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = "This \(operation) is too large to undo within the undo memory limit. "
+            + "Your canvas and undo history are unchanged."
+        alert.addMonochromeDefaultButton(withTitle: "OK")
+        alert.beginAcknowledgmentSheet(for: window)
     }
 
     override func read(from data: Data, ofType typeName: String) throws {

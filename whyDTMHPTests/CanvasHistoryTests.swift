@@ -193,6 +193,33 @@ final class CanvasHistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testLargeSolidEditUndoesAndRedoesWithoutEvictingPriorStroke() throws {
+        let document = DrawingDocument()
+        let canvas = document.canvas
+        let undo = try XCTUnwrap(document.undoManager)
+        try document.prepareNewCanvas(size: CGSize(width: 2560, height: 1800))
+        let blank = try bytes(canvas.image)
+        paint(canvas, x: 1, gray: 0)
+        let withStroke = try bytes(canvas.image)
+
+        canvas.edit(dirtyRect: canvas.bounds) {
+            $0.setFillColor(gray: 0.5, alpha: 1)
+            $0.fill(canvas.bounds)
+        }
+        let filled = try bytes(canvas.image)
+
+        undo.undo()
+        XCTAssertTrue(try bytes(canvas.image) == withStroke)
+        XCTAssertTrue(undo.canUndo)
+        undo.redo()
+        XCTAssertTrue(try bytes(canvas.image) == filled)
+        undo.undo()
+        undo.undo()
+        XCTAssertTrue(try bytes(canvas.image) == blank)
+        XCTAssertFalse(undo.canUndo)
+    }
+
+    @MainActor
     private func paint(_ canvas: Canvas, x: Int, gray: CGFloat) {
         let dot = CGRect(x: x, y: 0, width: 1, height: 1)
         canvas.edit(dirtyRect: dot) {
