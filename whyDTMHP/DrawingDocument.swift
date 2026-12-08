@@ -4,13 +4,16 @@ import AppKit
 final class DrawingDocument: NSDocument {
     override class var autosavesInPlace: Bool { false }
 
+    let canvas = Canvas()
+
     override func makeWindowControllers() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 440),
+            contentRect: canvas.bounds,
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
+        window.contentView = CanvasView(canvas: canvas)
         window.center()
         addWindowController(NSWindowController(window: window))
     }

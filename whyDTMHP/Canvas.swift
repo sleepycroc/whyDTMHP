@@ -1,0 +1,128 @@
+import CoreGraphics
+
+@MainActor
+final class Canvas {
+    enum ResizeAnchor {
+        case topLeft
+    }
+
+    enum BitmapError: Error {
+        case invalidSize
+        case allocationFailed
+    }
+
+    private static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    private var bitmap: CGContext
+    private var isEditing = false
+
+    /// The integral, clipped canvas rect and immutable local snapshots of its pixels.
+    var onEdit: ((_ rect: CGRect, _ before: CGImage, _ after: CGImage) -> Void)?
+    var onReplace: ((_ oldBitmap: CGImage, _ newBitmap: CGImage) -> Void)?
+    var onBeginGroup: ((_ name: String) -> Void)?
+    var onEndGroup: (() -> Void)?
+    var onInvalidate: ((_ rect: CGRect) -> Void)?
+
+    init() {
+        guard let bitmap = try? Self.makeBitmap(size: CGSize(width: 800, height: 600)) else {
+            preconditionFailure("Cannot allocate the default canvas")
+        }
+        self.bitmap = bitmap
+        bitmap.setFillColor(gray: 1, alpha: 1)
+        bitmap.fill(bounds)
+    }
+
+    var bounds: CGRect {
+        CGRect(x: 0, y: 0, width: bitmap.width, height: bitmap.height)
+    }
+
+    var image: CGImage { Self.snapshot(bitmap) }
+
+    /// Draw in top-left canvas coordinates. The context is backed only by the
+    /// dirty region, so even resetting its clip cannot modify neighboring pixels.
+    func edit(dirtyRect: CGRect, _ draw: (CGContext) -> Void) {
+        precondition(!isEditing, "Canvas edits cannot be nested")
+        guard !dirtyRect.isEmpty else { return }
+        let rect = dirtyRect.intersection(bounds).integral
+        guard !rect.isEmpty else { return }
+
+        guard let region = try? Self.makeBitmap(size: rect.size) else {
+            preconditionFailure("Cannot allocate the canvas edit region")
+        }
+        do {
+            guard let pixels = image.cropping(to: rect) else {
+                preconditionFailure("Cannot read the canvas edit region")
+            }
+            region.draw(pixels, in: CGRect(origin: .zero, size: rect.size))
+        } // Release the full-canvas snapshot before writing to the backing context.
+        let reportEdit = onEdit
+        let before = reportEdit.map { _ in Self.snapshot(region) }
+        region.setBlendMode(.normal)
+        region.translateBy(x: -rect.minX, y: rect.maxY)
+        region.scaleBy(x: 1, y: -1)
+
+        isEditing = true
+        draw(region)
+        isEditing = false
+
+        let after = Self.snapshot(region)
+        bitmap.draw(after, in: CGRect(x: rect.minX, y: bounds.height - rect.maxY,
+                                      width: rect.width, height: rect.height))
+        onInvalidate?(rect)
+        if let before { reportEdit?(rect, before, after) }
+    }
+
+    func resize(to size: CGSize, anchor: ResizeAnchor, fill: CGColor) throws(BitmapError) {
+        precondition(!isEditing, "Cannot resize inside a canvas edit")
+        let resized = try Self.makeBitmap(size: size)
+        let oldBitmap = image
+        resized.setFillColor(fill)
+        resized.fill(CGRect(origin: .zero, size: size))
+        switch anchor {
+        case .topLeft:
+            // The backing context has a bottom-left origin; tools use top-left.
+            resized.draw(oldBitmap, in: bounds.offsetBy(dx: 0, dy: size.height - bounds.height))
+        }
+        install(resized, replacing: oldBitmap)
+    }
+
+    func replace(with newBitmap: CGImage) throws(BitmapError) {
+        precondition(!isEditing, "Cannot replace inside a canvas edit")
+        let replacement = try Self.makeBitmap(size: CGSize(width: newBitmap.width, height: newBitmap.height))
+        replacement.draw(newBitmap, in: CGRect(x: 0, y: 0, width: newBitmap.width, height: newBitmap.height))
+        install(replacement, replacing: image)
+    }
+
+    func beginGroup(name: String) { onBeginGroup?(name) }
+    func endGroup() { onEndGroup?() }
+
+    private func install(_ replacement: CGContext, replacing oldBitmap: CGImage) {
+        let oldBounds = bounds
+        bitmap = replacement
+        onInvalidate?(oldBounds.union(bounds))
+        if let onReplace { onReplace(oldBitmap, image) }
+    }
+
+    private static func makeBitmap(size: CGSize) throws(BitmapError) -> CGContext {
+        guard let width = Int(exactly: size.width), let height = Int(exactly: size.height),
+              width > 0, height > 0, width <= Int.max / 4 / height else {
+            throw .invalidSize
+        }
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            throw .allocationFailed
+        }
+        context.setBlendMode(.copy)
+        context.interpolationQuality = .none
+        return context
+    }
+
+    private static func snapshot(_ context: CGContext) -> CGImage {
+        guard let image = context.makeImage() else {
+            preconditionFailure("Cannot snapshot the canvas bitmap")
+        }
+        return image
+    }
+}
