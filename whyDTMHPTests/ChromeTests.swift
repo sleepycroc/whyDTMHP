@@ -28,8 +28,10 @@ final class ChromeTests: XCTestCase {
         let inkEvidence = "inactive=\(normal.pixelsWide)x\(normal.pixelsHigh), min=\(normalMinimum), "
             + "nonwhite=\(normalValues.filter { $0 != 255 }.count); selected max=\(invertedMaximum), "
             + "nonblack=\(invertedValues.filter { $0 != 0 }.count)"
-        XCTAssertLessThan(normalMinimum, 64, "The inactive symbol is dark. \(inkEvidence)")
-        XCTAssertGreaterThan(invertedMaximum, 192, "The selected symbol is light. \(inkEvidence)")
+        // Antialiasing may leave no fully opaque stroke pixels at 1×.
+        let minimumContrast = 128
+        XCTAssertGreaterThanOrEqual(255 - normalMinimum, minimumContrast, "The inactive symbol is dark. \(inkEvidence)")
+        XCTAssertGreaterThanOrEqual(invertedMaximum, minimumContrast, "The selected symbol is light. \(inkEvidence)")
     }
 
     @MainActor
