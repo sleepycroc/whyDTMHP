@@ -14,6 +14,17 @@ final class Canvas {
         case allocationFailed
     }
 
+    struct StagedEdit {
+        let rect: CGRect
+        let before: CGImage
+        let after: CGImage
+    }
+
+    private enum Recording {
+        case ordinary
+        case required(name: String)
+    }
+
     private static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     private var bitmap: CGContext
     private var isEditing = false
@@ -21,6 +32,8 @@ final class Canvas {
 
     /// The integral, clipped canvas rect and immutable local snapshots of its pixels.
     var onEdit: ((_ rect: CGRect, _ before: CGImage, _ after: CGImage) -> Void)?
+    var onRecordRequiredEdit: ((StagedEdit, String) -> Bool)?
+    var onUndoBudgetExceeded: (() -> Void)?
     var onReplace: ((_ oldBitmap: CGImage, _ newBitmap: CGImage) -> Void)?
     var onBeginGroup: ((_ name: String) -> Void)?
     var onEndGroup: (() -> Void)?
@@ -50,6 +63,15 @@ final class Canvas {
     /// Draw in top-left canvas coordinates. The context is backed only by the
     /// dirty region, so even resetting its clip cannot modify neighboring pixels.
     func edit(dirtyRect: CGRect, _ draw: (CGContext) -> Void) {
+        applyEdit(dirtyRect: dirtyRect, recording: .ordinary, draw)
+    }
+
+    /// Stages an edit and installs its pixels only if history can retain the exact patch.
+    func editUndoably(dirtyRect: CGRect, name: String, _ draw: (CGContext) -> Void) {
+        applyEdit(dirtyRect: dirtyRect, recording: .required(name: name), draw)
+    }
+
+    private func applyEdit(dirtyRect: CGRect, recording: Recording, _ draw: (CGContext) -> Void) {
         precondition(!isEditing, "Canvas edits cannot be nested")
         guard !dirtyRect.isEmpty else { return }
         let rect = dirtyRect.intersection(bounds).integral
@@ -65,7 +87,11 @@ final class Canvas {
             region.draw(pixels, in: CGRect(origin: .zero, size: rect.size))
         } // Release the full-canvas snapshot before writing to the backing context.
         let reportEdit = onEdit
-        let before = reportEdit.map { _ in Self.snapshot(region) }
+        let before: CGImage?
+        switch recording {
+        case .ordinary: before = reportEdit.map { _ in Self.snapshot(region) }
+        case .required: before = Self.snapshot(region)
+        }
         region.setBlendMode(.normal)
         region.translateBy(x: -rect.minX, y: rect.maxY)
         region.scaleBy(x: 1, y: -1)
@@ -75,10 +101,16 @@ final class Canvas {
         isEditing = false
 
         let after = Self.snapshot(region)
+        if case let .required(name) = recording, let before {
+            guard onRecordRequiredEdit?(StagedEdit(rect: rect, before: before, after: after), name) == true else {
+                onUndoBudgetExceeded?()
+                return
+            }
+        }
         bitmap.draw(after, in: CGRect(x: rect.minX, y: bounds.height - rect.maxY,
                                       width: rect.width, height: rect.height))
         onInvalidate?(rect)
-        if let before { reportEdit?(rect, before, after) }
+        if case .ordinary = recording, let before { reportEdit?(rect, before, after) }
     }
 
     func resize(to size: CGSize, anchor: ResizeAnchor, fill: CGColor) throws(BitmapError) {

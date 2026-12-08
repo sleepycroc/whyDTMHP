@@ -28,14 +28,17 @@ final class CanvasUndoManager: UndoManager {
 @MainActor
 final class CanvasHistory {
     private enum Snapshot {
-        case region(CGRect, before: CGImage, after: CGImage)
-        case bitmap(before: CGImage, after: CGImage)
+        case region(CGRect, before: HistoryBitmap, after: HistoryBitmap)
+        case bitmap(before: HistoryBitmap, after: HistoryBitmap)
+
+        init(_ edit: Canvas.StagedEdit) {
+            self = .region(edit.rect, before: HistoryBitmap(edit.before), after: HistoryBitmap(edit.after))
+        }
 
         var byteCount: Int {
-            let images = switch self {
-            case let .region(_, before, after), let .bitmap(before, after): [before, after]
+            switch self {
+            case let .region(_, before, after), let .bitmap(before, after): before.byteCount + after.byteCount
             }
-            return images.reduce(0) { $0 + $1.bytesPerRow * $1.height }
         }
 
         @MainActor
@@ -46,11 +49,11 @@ final class CanvasHistory {
                     context.setBlendMode(.copy)
                     context.translateBy(x: rect.minX, y: rect.maxY)
                     context.scaleBy(x: 1, y: -1)
-                    context.draw(forward ? after : before, in: CGRect(origin: .zero, size: rect.size))
+                    context.draw((forward ? after : before).image, in: CGRect(origin: .zero, size: rect.size))
                 }
             case let .bitmap(before, after):
                 do {
-                    try canvas.replace(with: forward ? after : before)
+                    try canvas.replace(with: (forward ? after : before).image)
                 } catch {
                     preconditionFailure("Cannot restore the canvas bitmap: \(error)")
                 }
@@ -89,8 +92,15 @@ final class CanvasHistory {
         onUnrecordedChange = { [weak document] in document?.updateChangeCount(.changeDone) }
         manager.groupsByEvent = false
 
-        canvas.onEdit = { [weak self] in self?.record(.region($0, before: $1, after: $2), name: "Edit Canvas") }
-        canvas.onReplace = { [weak self] in self?.record(.bitmap(before: $0, after: $1), name: "Replace Canvas") }
+        canvas.onEdit = { [weak self] rect, before, after in
+            guard let self, isRecording else { return }
+            record(Snapshot(.init(rect: rect, before: before, after: after)), name: "Edit Canvas")
+        }
+        canvas.onReplace = { [weak self] before, after in
+            guard let self, isRecording else { return }
+            record(.bitmap(before: HistoryBitmap(before), after: HistoryBitmap(after)), name: "Replace Canvas")
+        }
+        canvas.onRecordRequiredEdit = { [weak self] edit, name in self?.recordRequired(edit, name: name) ?? false }
         canvas.onBeginGroup = { [weak self] name in self?.begin(name) }
         canvas.onEndGroup = { [weak self] in self?.end() }
     }
@@ -99,6 +109,16 @@ final class CanvasHistory {
         let before = canvas.bitmapByteCount
         guard manager.isUndoRegistrationEnabled, before <= byteCap else { return false }
         return try Canvas.bitmapByteCount(for: size) <= byteCap - before
+    }
+
+    private var isRecording: Bool { !replaying && manager.isUndoRegistrationEnabled }
+
+    private func recordRequired(_ edit: Canvas.StagedEdit, name: String) -> Bool {
+        guard isRecording, pending?.exceedsCap != true else { return false }
+        let snapshot = Snapshot(edit)
+        guard snapshot.byteCount <= byteCap - (pending?.byteCount ?? 0) else { return false }
+        record(snapshot, name: name)
+        return true
     }
 
     private func begin(_ name: String) {
@@ -115,7 +135,6 @@ final class CanvasHistory {
     }
 
     private func record(_ snapshot: Snapshot, name: String) {
-        guard !replaying, manager.isUndoRegistrationEnabled else { return }
         let step = pending ?? Step(name: name)
         guard !step.exceedsCap else { return }
         if step.snapshots.isEmpty {

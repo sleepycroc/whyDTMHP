@@ -15,7 +15,8 @@ enum ImageFile {
     }
 
     static func decode(contentsOf url: URL) throws -> CGImage {
-        try decode(CGImageSourceCreateWithURL(url as CFURL, nil))
+        // A dropped file can disappear while its image is still floating.
+        try decode(Data(contentsOf: url))
     }
 
     private static func decode(_ source: CGImageSource?, expectedType: String? = nil) throws -> CGImage {

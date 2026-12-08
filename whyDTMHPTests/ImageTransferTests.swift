@@ -197,7 +197,7 @@ final class ImageTransferTests: XCTestCase {
     }
 }
 
-private final class FileDrag: NSObject, NSDraggingInfo {
+final class FileDrag: NSObject, NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     let draggingDestinationWindow: NSWindow?
     let draggingLocation: NSPoint
