@@ -5,6 +5,28 @@ import XCTest
 
 final class ImageDocumentTests: XCTestCase {
     @MainActor
+    func testReadingPNGLeavesNoUndoActionAndKeepsDocumentClean() throws {
+        let document = DrawingDocument()
+        let manager = try XCTUnwrap(document.undoManager)
+        let size = CGSize(width: 41, height: 23)
+        let data = try fixture(size: size, type: .png)
+        // Exercise the canvas history contract without depending on issue #8.
+        document.canvas.onReplace = { [weak document] _, _ in
+            guard let document, manager.isUndoRegistrationEnabled else { return }
+            manager.beginUndoGrouping()
+            manager.registerUndo(withTarget: document) { $0.updateChangeCount(.changeUndone) }
+            manager.endUndoGrouping()
+        }
+
+        try document.read(from: data, ofType: UTType.png.identifier)
+
+        XCTAssertEqual(document.canvas.bounds.size, size)
+        XCTAssertFalse(manager.canUndo)
+        XCTAssertFalse(document.isDocumentEdited)
+        XCTAssertTrue(manager.isUndoRegistrationEnabled)
+    }
+
+    @MainActor
     func testPNGRoundTripPreservesPremultipliedPixelsExactly() throws {
         let original = DrawingDocument()
         try original.canvas.resize(to: CGSize(width: 3, height: 2), anchor: .topLeft, fill: CGColor(gray: 1, alpha: 1))

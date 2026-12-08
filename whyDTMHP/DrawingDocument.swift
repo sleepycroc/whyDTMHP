@@ -22,6 +22,9 @@ final class DrawingDocument: NSDocument {
         let image = try ImageFile.decode(data, type: typeName)
         // AppKit reads on the main thread unless the document opts into concurrent reads.
         try MainActor.assumeIsolated {
+            let manager = undoManager
+            manager?.disableUndoRegistration()
+            defer { manager?.enableUndoRegistration() }
             try canvas.replace(with: image)
         }
     }
