@@ -5,6 +5,13 @@ final class DrawingDocument: NSDocument {
     override class var autosavesInPlace: Bool { false }
 
     let canvas = Canvas()
+    private var canvasHistory: CanvasHistory?
+
+    override init() {
+        super.init()
+        undoManager = CanvasUndoManager()
+        canvasHistory = CanvasHistory(canvas: canvas, document: self)
+    }
 
     override func makeWindowControllers() {
         let window = NSWindow(
