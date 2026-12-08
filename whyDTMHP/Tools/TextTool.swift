@@ -16,6 +16,8 @@ final class TextTool: Tool {
     private weak var state: ToolState?
     private var mouseGestureOpen = false
 
+    var capturesKeyboard: Bool { draft != nil }
+
     func mouseDown(_ event: ToolEvent, _ context: ToolContext) {
         mouseGestureOpen = true
         guard draft?.origin != event.point else { return }
@@ -28,6 +30,10 @@ final class TextTool: Tool {
     func mouseDragged(_ event: ToolEvent, _ context: ToolContext) {}
 
     func mouseUp(_ event: ToolEvent, _ context: ToolContext) {
+        cancelGesture(context)
+    }
+
+    func cancelGesture(_ context: ToolContext) {
         mouseGestureOpen = false
     }
 

@@ -105,6 +105,43 @@ final class TextToolTests: XCTestCase {
         XCTAssertEqual(spaced.minY, joined.minY)
         XCTAssertEqual(spaced.minX, joined.minX)
         XCTAssertTrue((2...8).contains(spaced.width - joined.width), "Joined: \(joined); spaced: \(spaced)")
+        XCTAssertEqual(fixture.view.canvasPoint(for: point), point)
+    }
+
+    @MainActor
+    func testSpacePansWithTextSelectedAfterDraftIsCommitted() throws {
+        let fixture = try Fixture()
+        let start = CGPoint(x: 20, y: 18)
+        let end = CGPoint(x: 36, y: 30)
+        try fixture.click(at: start)
+        try fixture.type("Done")
+        try fixture.pressReturn()
+        let committed = try pixels(fixture.canvas.image)
+
+        try fixture.type(" ")
+        fixture.view.mouseDown(with: try fixture.mouse(.leftMouseDown, at: start))
+        fixture.view.mouseDragged(with: try fixture.mouse(.leftMouseDragged, at: end))
+        fixture.view.mouseUp(with: try fixture.mouse(.leftMouseUp, at: end))
+
+        XCTAssertEqual(fixture.view.canvasPoint(for: end), start)
+        XCTAssertEqual(try pixels(fixture.canvas.image), committed)
+    }
+
+    @MainActor
+    func testInterruptedTextClickLeavesDraftCommitUndoable() throws {
+        let fixture = try Fixture()
+        let original = try pixels(fixture.canvas.image)
+        let undo = try XCTUnwrap(fixture.document.undoManager)
+        fixture.view.mouseDown(with: try fixture.mouse(.leftMouseDown, at: CGPoint(x: 20, y: 18)))
+        XCTAssertTrue(fixture.view.resignFirstResponder())
+        try fixture.type("Draft")
+
+        try fixture.pressReturn()
+
+        XCTAssertNotEqual(try pixels(fixture.canvas.image), original)
+        XCTAssertEqual(undo.undoActionName, "Text")
+        undo.undo()
+        XCTAssertEqual(try pixels(fixture.canvas.image), original)
     }
 
     @MainActor
@@ -151,13 +188,15 @@ private struct Fixture {
     }
 
     func click(at point: CGPoint) throws {
-        for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
-            let event = try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
-                windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-            ))
-            if type == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseUp(with: event) }
-        }
+        view.mouseDown(with: try mouse(.leftMouseDown, at: point))
+        view.mouseUp(with: try mouse(.leftMouseUp, at: point))
+    }
+
+    func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(
+            with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
     }
 
     func pressReturn() throws { try type("\r", keyCode: 36) }
