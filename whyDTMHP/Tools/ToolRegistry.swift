@@ -6,6 +6,9 @@ struct ToolRegistry {
             FreehandTool(.pencil),
             FreehandTool(.brush),
             FreehandTool(.eraser),
+            ShapeTool(.line),
+            ShapeTool(.rectangle),
+            ShapeTool(.ellipse),
         ]
     }
 
