@@ -6,6 +6,7 @@ final class StatusBar: NSView {
     private let state: ToolState
     private let primaryWell = StatusColorWell(label: "Primary color")
     private let secondaryWell = StatusColorWell(label: "Secondary color")
+    let sizeControl: SizeControl
     private let paletteButtons = ColorPalette.entries.map { PaletteButton(name: $0.name, color: $0.color) }
     private var observations: [AnyCancellable] = []
     /// Modifier keys of the click that triggered a palette action; replaceable so tests can drive Option-click.
@@ -13,6 +14,7 @@ final class StatusBar: NSView {
 
     init(state: ToolState) {
         self.state = state
+        sizeControl = SizeControl(state: state)
         super.init(frame: .zero)
         clipsToBounds = true
         for well in [primaryWell, secondaryWell] {
@@ -20,6 +22,7 @@ final class StatusBar: NSView {
             well.target = self
             well.action = #selector(changeColor(_:))
         }
+        addSubview(sizeControl)
         addSubview(paletteSlot)
         for button in paletteButtons {
             paletteSlot.addSubview(button)
@@ -29,7 +32,6 @@ final class StatusBar: NSView {
         observations = [
             state.$primaryColor.sink { [weak self] in self?.primaryWell.color = $0 },
             state.$secondaryColor.sink { [weak self] in self?.secondaryWell.color = $0 },
-            state.$size.sink { [weak self] _ in self?.needsDisplay = true },
         ]
     }
 
@@ -47,6 +49,9 @@ final class StatusBar: NSView {
         let y = ((bounds.height - side) / 2).rounded(.down)
         primaryWell.frame = NSRect(x: inset, y: y, width: side, height: side)
         secondaryWell.frame = NSRect(x: 2 * inset + side, y: y, width: side, height: side)
+        let sizeStart = secondaryWell.frame.maxX + inset
+        sizeControl.frame = NSRect(x: sizeStart, y: 0, width: Chrome.paletteStart - inset - sizeStart,
+                                   height: bounds.height)
 
         paletteSlot.frame = NSRect(x: Chrome.paletteStart, y: 0,
                                    width: max(0, bounds.width - Chrome.paletteStart - inset),
@@ -70,17 +75,6 @@ final class StatusBar: NSView {
         let pixel = Chrome.pixel(in: self)
         Chrome.divider.setFill()
         NSRect(x: bounds.minX, y: bounds.maxY - pixel.height, width: bounds.width, height: pixel.height).fill()
-
-        let side = Chrome.swatchSize
-        let inset = Chrome.statusInset
-        let text = "Size: \(state.size) px" as NSString
-        let attributes: [NSAttributedString.Key: Any] = [
-            .foregroundColor: Chrome.ink,
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
-        ]
-        let textHeight = text.size(withAttributes: attributes).height
-        text.draw(at: NSPoint(x: 3 * inset + 2 * side, y: ((bounds.height - textHeight) / 2).rounded()),
-                  withAttributes: attributes)
     }
 
     @objc private func selectPaletteColor(_ sender: PaletteButton) {

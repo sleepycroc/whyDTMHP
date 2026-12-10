@@ -37,6 +37,20 @@ final class FreehandTool: Tool {
         }
     }
 
+    var sizeUnit: ToolSizeUnit? {
+        switch kind {
+        case .pencil: nil
+        case .brush, .eraser: .pixels
+        }
+    }
+
+    var pointerStyle: ToolPointerStyle {
+        switch kind {
+        case .pencil: .arrow
+        case .brush, .eraser: .sizeOutline
+        }
+    }
+
     func mouseDown(_ event: ToolEvent, _ context: ToolContext) {
         previousPoint = nil
         extend(to: event.point, in: context)
