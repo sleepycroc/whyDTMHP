@@ -49,6 +49,8 @@ final class ShapeTool: Tool {
     let key: Character
     let symbolName: String
     let name: String
+    let sizeUnit: ToolSizeUnit? = .pixels
+    let pointerStyle = ToolPointerStyle.crosshair
     private let kind: Kind
     private var start: CGPoint?
     private var preview: Mark?

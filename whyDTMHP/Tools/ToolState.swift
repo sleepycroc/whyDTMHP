@@ -18,6 +18,7 @@ final class ToolState: ObservableObject {
     @Published var primaryColor: NSColor = .black
     @Published var secondaryColor: NSColor = .white
     @Published var size = 1
+    @Published var textSize = 12
     @Published var shapeFill: ShapeFill = .outline
 
     init(registry: ToolRegistry = ToolRegistry()) {

@@ -76,7 +76,7 @@ final class TextToolTests: XCTestCase {
         try fixture.type("H")
         let small = try inkBounds(in: fixture.render(), redOnly: true)
 
-        fixture.state.size = 20
+        fixture.state.textSize = 32
         try fixture.type("H")
 
         let large = try inkBounds(in: fixture.render(), redOnly: true)
@@ -155,6 +155,58 @@ final class TextToolTests: XCTestCase {
         XCTAssertEqual(undo.undoActionName, "Text")
         undo.undo()
         XCTAssertEqual(try pixels(fixture.canvas.image), original)
+    }
+
+    @MainActor
+    func testTextDraftsDoNotKeepTheDocumentToolStateAndCanvasAlive() throws {
+        weak var released: ToolState?
+        weak var releasedCanvas: Canvas?
+        // AppKit autoreleases objects that reference the views; drain them before checking.
+        try autoreleasepool {
+            try MainActor.assumeIsolated {
+                let document = try useTextDraftsInADocument()
+                (released, releasedCanvas) = (document.state, document.canvas)
+            }
+        }
+
+        XCTAssertNil(released, "Committed, cancelled and open drafts release the document's tool state")
+        XCTAssertNil(releasedCanvas, "and its canvas bitmap")
+    }
+
+    /// Builds the views a document builds, then commits one draft, cancels one and leaves one open.
+    @MainActor
+    private func useTextDraftsInADocument() throws -> (state: ToolState, canvas: Canvas) {
+        let canvas = Canvas()
+        let state = ToolState()
+        let view = DocumentView(canvas: canvas, toolState: state).canvasView
+        func press(_ text: String, keyCode: UInt16 = 0) throws {
+            view.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false,
+                keyCode: keyCode
+            )))
+        }
+        func mouse(_ type: NSEvent.EventType, _ y: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: view.convert(CGPoint(x: 20, y: y), to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+        }
+        func click(_ y: CGFloat) throws {
+            view.mouseDown(with: try mouse(.leftMouseDown, y))
+            view.mouseUp(with: try mouse(.leftMouseUp, y))
+        }
+        try press("t")
+        try click(18)
+        try press("A")
+        try press("\r", keyCode: 36)
+        try click(55)
+        try press("B")
+        try press("\u{1B}", keyCode: 53)
+        try click(90)
+        try press("C")
+        XCTAssertEqual(state.currentTool?.capturesKeyboard, true, "The last draft is still open")
+        return (state, canvas)
     }
 
     @MainActor
