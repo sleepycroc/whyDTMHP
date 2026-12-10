@@ -190,7 +190,7 @@ final class CanvasSizingTests: XCTestCase {
 
     @MainActor
     private func renderedRGBA(in view: CanvasView, at point: CGPoint) throws -> [Int] {
-        let pixel = CGRect(origin: point, size: CGSize(width: 1, height: 1))
+        let pixel = CGRect(origin: view.viewPoint(forCanvasPoint: point), size: CGSize(width: 1, height: 1))
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: pixel))
         view.cacheDisplay(in: pixel, to: bitmap)
         let color = try XCTUnwrap(bitmap.colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB))

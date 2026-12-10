@@ -198,7 +198,7 @@ final class FillAndPickTests: XCTestCase {
 
     @MainActor
     private func click(_ rect: NSRect, in view: CanvasView) throws {
-        let point = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        let point = view.convert(view.viewPoint(forCanvasPoint: CGPoint(x: rect.midX, y: rect.midY)), to: nil)
         let number = try XCTUnwrap(view.window).windowNumber
         for phase: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(

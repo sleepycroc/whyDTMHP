@@ -7,6 +7,7 @@ final class SelectionInvalidationTests: XCTestCase {
     func testMarqueeAnimationTickInvalidatesOnlyTheZoomedAndPannedBorder() throws {
         try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion disables the timer")
         let canvas = Canvas()
+        try canvas.resize(to: CGSize(width: 200, height: 160), anchor: .topLeft, fill: Canvas.white)
         let tool = RectangleSelectionTool()
         let state = ToolState(registry: ToolRegistry(tools: [tool]))
         let view = InvalidationSpy(canvas: canvas, toolState: state)
