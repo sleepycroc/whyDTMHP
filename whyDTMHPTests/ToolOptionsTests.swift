@@ -121,6 +121,22 @@ extension ChromeTests {
                 let center = control.convert(NSPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
                 XCTAssertTrue(window.contentView?.hitTest(center) === control, "\(label) is covered with \(key)")
             }
+
+            view.appearance = NSAppearance(named: .aqua)
+            let lastTool = try XCTUnwrap(toolbar.subviews.compactMap { $0 as? ToolButton }.last)
+            let bitmap = try render(toolbar, rect: toolbar.bounds)
+            let scale = CGFloat(bitmap.pixelsHigh) / toolbar.bounds.height
+            // The toolbar is flipped, so view y maps directly onto bitmap rows.
+            let gap = Int((lastTool.frame.maxY * scale).rounded())..<Int((options.frame.minY * scale).rounded())
+            let shades = try gap.map { try rgba(bitmap, x: Int(toolbar.bounds.midX * scale), y: $0) }
+            let divider = shades.filter { $0 != [255, 255, 255, 255] }
+            XCTAssertFalse(divider.isEmpty, "A divider separates the tools from the options with \(key)")
+            for pixel in divider {
+                XCTAssertTrue(pixel == [pixel[0], pixel[0], pixel[0], 255] && (150...210).contains(pixel[0]),
+                              "The divider uses the chrome divider gray: \(pixel)")
+            }
+            XCTAssertEqual(shades.first, [255, 255, 255, 255], "A gap precedes the divider with \(key)")
+            XCTAssertEqual(shades.last, [255, 255, 255, 255], "A gap follows the divider with \(key)")
         }
     }
 

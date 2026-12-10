@@ -6,6 +6,7 @@ final class ToolBar: NSView {
     private let buttons: [ToolButton]
     private var optionsView: NSView?
     private var optionsTool: (any Tool)?
+    private var optionsDividerY: CGFloat?
     private var selectionObservation: AnyCancellable?
 
     init(context: ToolContext) {
@@ -46,9 +47,14 @@ final class ToolBar: NSView {
             optionsView = optionsTool?.optionsView(context)
             if let optionsView { addSubview(optionsView) }
         }
+        let dividerY = optionsView.map { _ in y }
         if let optionsView {
             let height = max(optionsView.frame.height, optionsView.fittingSize.height)
-            optionsView.frame = NSRect(x: inset, y: y, width: side, height: height)
+            optionsView.frame = NSRect(x: inset, y: y + Chrome.optionsDividerGap, width: side, height: height)
+        }
+        if optionsDividerY != dividerY {
+            optionsDividerY = dividerY
+            needsDisplay = true
         }
     }
 
@@ -58,6 +64,11 @@ final class ToolBar: NSView {
         let pixel = Chrome.pixel(in: self).width
         Chrome.divider.setFill()
         NSRect(x: bounds.maxX - pixel, y: bounds.minY, width: pixel, height: bounds.height).fill()
+        if let optionsDividerY {
+            // Sets the options block apart so a selected option does not read as another selected tool.
+            let height = Chrome.pixel(in: self).height
+            NSRect(x: Chrome.toolButtonInset, y: optionsDividerY, width: Chrome.toolButtonSize, height: height).fill()
+        }
     }
 
     @objc private func selectTool(_ sender: ToolButton) {
