@@ -144,13 +144,22 @@ extension ChromeTests {
     private func minimumWindow(selecting key: Character) throws -> (NSWindow, DocumentView, ToolState) {
         let state = ToolState()
         XCTAssertTrue(state.select(key: key))
-        let view = DocumentView(canvas: Canvas(), toolState: state)
+        // A bitmap exactly the size of the canvas view maps canvas points onto view points
+        // wherever the viewport places the canvas, so the fixed sample points below stay on the bitmap.
+        let canvas = Canvas()
+        try canvas.resize(to: CGSize(width: Chrome.minimumContentSize.width - Chrome.toolBarWidth,
+                                     height: Chrome.minimumContentSize.height - Chrome.statusBarHeight),
+                          anchor: .topLeft, fill: Canvas.white)
+        let view = DocumentView(canvas: canvas, toolState: state)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Chrome.minimumContentSize),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.canvasView.bounds.size, canvas.bounds.size)
+        XCTAssertEqual(view.canvasView.canvasPoint(for: NSPoint(x: 12, y: 34)), CGPoint(x: 12, y: 34),
+                       "Canvas points coincide with view points")
         return (window, view, state)
     }
 
