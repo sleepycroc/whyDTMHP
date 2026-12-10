@@ -52,6 +52,8 @@ extension CanvasView: NSUserInterfaceValidations {
             toolContext.state.registry.tools.contains { $0 is RectangleSelectionTool }
         case #selector(chooseTool(_:)):
             validateToolItem(item)
+        case #selector(applyColorSizeCommand(_:)):
+            validateColorSizeItem(item)
         default:
             true
         }

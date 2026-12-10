@@ -15,6 +15,11 @@ extension CanvasView {
         return true
     }
 
+    func validateColorSizeItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        guard let key = (item as? NSMenuItem)?.keyEquivalent, key == "[" || key == "]" else { return true }
+        return toolContext.state.canAdjustSize
+    }
+
     @objc func applyColorSizeCommand(_ sender: NSMenuItem) {
         guard let key = sender.keyEquivalent.first else { return }
         _ = toolContext.state.applyColorSizeShortcut(key)

@@ -82,6 +82,23 @@ final class MenuShortcutTests: XCTestCase {
     }
 
     @MainActor
+    func testBiggerAndSmallerFollowWhetherTheCurrentToolHasASize() throws {
+        let tools = try toolsMenu()
+        let (_, window, _) = try openDocument()
+        let sizeItems = try ["Bigger", "Smaller"].map { try XCTUnwrap(tools.item(withTitle: $0)) }
+        let swap = try XCTUnwrap(tools.item(withTitle: "Swap Colors"))
+
+        NSApp.sendEvent(try key("p", keyCode: 35, in: window))
+        tools.update()
+        XCTAssertEqual(sizeItems.map(\.isEnabled), [false, false], "Pencil has no size")
+        XCTAssertTrue(swap.isEnabled)
+
+        NSApp.sendEvent(try key("b", keyCode: 11, in: window))
+        tools.update()
+        XCTAssertEqual(sizeItems.map(\.isEnabled), [true, true], "Brush has a size")
+    }
+
+    @MainActor
     func testTextDraftReceivesToolLettersTypedThroughTheApp() throws {
         let (document, window, canvas) = try openDocument()
         let state = document.toolState
