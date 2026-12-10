@@ -10,8 +10,7 @@ final class MenuShortcutTests: XCTestCase {
         XCTAssertEqual(shown.map(\.keyEquivalent), ["+", "-", "1", "0"])
         XCTAssertTrue(shown.allSatisfy { $0.keyEquivalentModifierMask == [.command] })
 
-        let (document, window, canvas) = try openDocument()
-        defer { close(document) }
+        let (_, window, canvas) = try openDocument()
         let steps: [(String, UInt16, NSEvent.ModifierFlags, CGFloat)] = [
             ("+", 24, [.command, .shift], 2),
             ("=", 24, [.command], 4),
@@ -30,8 +29,7 @@ final class MenuShortcutTests: XCTestCase {
 
     @MainActor
     func testActualSizeKeepsTheCanvasInPlaceWhenTheWindowResizes() throws {
-        let (document, window, canvas) = try openDocument()
-        defer { close(document) }
+        let (_, window, canvas) = try openDocument()
         let corner = canvas.convert(NSPoint(x: 0, y: 0), from: nil)
         let placed = canvas.canvasPoint(for: corner)
 
@@ -55,7 +53,6 @@ final class MenuShortcutTests: XCTestCase {
         XCTAssertTrue(tools.items.filter { !$0.keyEquivalent.isEmpty }.allSatisfy { $0.keyEquivalentModifierMask.isEmpty })
 
         let (document, window, _) = try openDocument()
-        defer { close(document) }
         let state = document.toolState
         NSApp.sendEvent(try key("b", keyCode: 11, in: window))
         tools.update()
@@ -87,7 +84,6 @@ final class MenuShortcutTests: XCTestCase {
     @MainActor
     func testTextDraftReceivesToolLettersTypedThroughTheApp() throws {
         let (document, window, canvas) = try openDocument()
-        defer { close(document) }
         let state = document.toolState
         let colors = [state.primaryColor, state.secondaryColor]
         NSApp.sendEvent(try key("t", keyCode: 17, in: window))
@@ -111,7 +107,6 @@ final class MenuShortcutTests: XCTestCase {
     @MainActor
     func testCanvasSizeSheetFieldReceivesSingleKeysTypedThroughTheApp() throws {
         let (document, window, _) = try openDocument()
-        defer { close(document) }
         let state = document.toolState
         let colors = [state.primaryColor, state.secondaryColor]
         let item = try XCTUnwrap(NSApp.mainMenu?.items.compactMap(\.submenu)
@@ -133,7 +128,6 @@ final class MenuShortcutTests: XCTestCase {
     @MainActor
     func testColorPanelKeepsKeysItDeclinesAwayFromToolsMenu() throws {
         let (document, _, _) = try openDocument()
-        defer { close(document) }
         let state = document.toolState
         let colors = [state.primaryColor, state.secondaryColor]
         try perform("Show Colors", in: try toolsMenu())
@@ -151,7 +145,6 @@ final class MenuShortcutTests: XCTestCase {
     @MainActor
     func testKoreanInputOnCanvasSelectsBrushThroughTheApp() throws {
         let (document, window, _) = try openDocument()
-        defer { close(document) }
 
         // Korean 2-Set types "ㅠ" on the B key (kVK_ANSI_B).
         NSApp.sendEvent(try key("ㅠ", keyCode: 11, in: window))
@@ -162,15 +155,14 @@ final class MenuShortcutTests: XCTestCase {
     private var keyWindow: KeyWindowStandIn?
 
     @MainActor
-    private func close(_ document: DrawingDocument) {
-        keyWindow?.restore()
-        keyWindow = nil
-        document.close()
-    }
-
-    @MainActor
     private func openDocument() throws -> (DrawingDocument, NSWindow, CanvasView) {
         let document = DrawingDocument()
+        // Registered before anything below can throw, so a failed setup never leaks into later tests.
+        addTeardownBlock { @MainActor [weak self] in
+            self?.keyWindow?.restore()
+            self?.keyWindow = nil
+            document.close()
+        }
         try document.prepareNewCanvas(size: CGSize(width: 40, height: 30))
         document.makeWindowControllers()
         let window = try XCTUnwrap(document.windowForSheet)
