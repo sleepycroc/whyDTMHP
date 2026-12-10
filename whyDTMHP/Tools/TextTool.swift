@@ -15,7 +15,9 @@ final class TextTool: Tool {
     let sizeUnit: ToolSizeUnit? = .points
     let pointerStyle = ToolPointerStyle.iBeam
 
-    private var draft: Draft?
+    private var draft: Draft? {
+        didSet { if draft == nil { sizeObservation = nil } }
+    }
     private weak var state: ToolState?
     private var mouseGestureOpen = false
     private var sizeObservation: AnyCancellable?
@@ -28,18 +30,19 @@ final class TextTool: Tool {
         commit(context)
         state = context.state
         draft = Draft(origin: event.point)
+        // The context holds the state and canvas strongly; the invalidation closure holds the view weakly.
+        let invalidate = context.invalidateOverlayRect
         sizeObservation = context.state.$textSize.dropFirst().sink { [weak self] textSize in
-            self?.invalidateDraft(resizedTo: textSize, context)
+            self?.invalidateDraft(resizedTo: textSize, invalidate)
         }
         context.invalidateOverlay()
     }
 
     /// `$textSize` publishes before the stored value changes, so the state still holds the old size.
-    private func invalidateDraft(resizedTo textSize: Int, _ context: ToolContext) {
-        guard let draft else { return }
-        let color = context.state.primaryColor
-        for size in [context.state.textSize, textSize] {
-            context.invalidateOverlayRect(Line(draft, color: color, textSize: size).overlayBounds)
+    private func invalidateDraft(resizedTo textSize: Int, _ invalidate: (CGRect) -> Void) {
+        guard let draft, let state else { return }
+        for size in [state.textSize, textSize] {
+            invalidate(Line(draft, color: state.primaryColor, textSize: size).overlayBounds)
         }
     }
 
