@@ -33,7 +33,11 @@ class CanvasView: NSView {
         super.init(frame: canvas.bounds)
         clipsToBounds = true
         registerForDraggedTypes(ImagePasteboard.dropTypes)
-        canvas.onInvalidate = { [weak self] in self?.invalidateBitmapRect($0) }
+        canvas.onInvalidate = { [weak self] rect in
+            // A resize or replaced bitmap reports through here; keep an unnavigated view centered.
+            self?.placeCanvas()
+            self?.invalidateBitmapRect(rect)
+        }
         selectionObservation = toolState.$currentTool.sink { [weak self] _ in
             self?.needsDisplay = true
         }
@@ -60,6 +64,15 @@ class CanvasView: NSView {
                 invalidateBitmapRect(rect.intersection(canvas.bounds))
             }
         )
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        placeCanvas()
+    }
+
+    private func placeCanvas() {
+        viewport.place(canvas.bounds, in: bounds)
     }
 
     private func invalidateBitmapRect(_ rect: CGRect) {

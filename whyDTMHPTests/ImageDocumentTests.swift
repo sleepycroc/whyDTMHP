@@ -123,8 +123,8 @@ final class ImageDocumentTests: XCTestCase {
         XCTAssertEqual(status.bounds.size, CGSize(width: openedSize.width, height: Chrome.statusBarHeight))
         XCTAssertGreaterThanOrEqual(status.bounds.width, Chrome.paletteStart)
 
-        let imageRect = document.canvas.bounds
         let canvasView = view.canvasView
+        let imageRect = CGRect(origin: canvasView.viewPoint(forCanvasPoint: .zero), size: size)
         let bitmap = try XCTUnwrap(canvasView.bitmapImageRepForCachingDisplay(in: imageRect))
         canvasView.cacheDisplay(in: imageRect, to: bitmap)
 

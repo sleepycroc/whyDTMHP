@@ -119,8 +119,9 @@ final class CanvasViewportTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
-        let start = NSPoint(x: 850, y: 50)
-        let end = NSPoint(x: 870, y: 65)
+        let start = NSPoint(x: 950, y: 50)
+        let end = NSPoint(x: 970, y: 65)
+        let grabbed = view.canvasPoint(for: start)
         canvas.onBeginGroup = { _ in XCTFail("A drag starting outside the bitmap must not start a tool group") }
 
         view.mouseDown(with: try mouse(.leftMouseDown, at: view.convert(start, to: nil)))
@@ -129,7 +130,7 @@ final class CanvasViewportTests: XCTestCase {
         view.mouseUp(with: try mouse(.leftMouseUp, at: view.convert(end, to: nil)))
         view.keyUp(with: try key(" ", ofType: .keyUp))
 
-        XCTAssertEqual(view.canvasPoint(for: end), start)
+        XCTAssertEqual(view.canvasPoint(for: end), grabbed)
     }
 
     @MainActor
@@ -156,6 +157,7 @@ final class CanvasViewportTests: XCTestCase {
     @MainActor
     func testZoomedBitmapRendersHardPixelEdgesInDirtyRegion() throws {
         let canvas = Canvas()
+        try canvas.resize(to: CGSize(width: 12, height: 8), anchor: .topLeft, fill: Canvas.white)
         let dot = CGRect(x: 4, y: 3, width: 1, height: 1)
         canvas.edit(dirtyRect: dot) { context in
             context.setFillColor(gray: 0, alpha: 1)

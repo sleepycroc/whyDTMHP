@@ -195,8 +195,8 @@ private struct Fixture {
     init() throws {
         // Include another tool so this exercises the real T shortcut, not the default selection.
         state = ToolState(registry: ToolRegistry(tools: [StrokeProbe(key: "p")] + ToolRegistry.all))
+        try document.prepareNewCanvas(size: CGSize(width: 128, height: 96))
         view = CanvasView(canvas: document.canvas, toolState: state)
-        view.frame.size = CGSize(width: 128, height: 96)
         try type("T")
     }
 
