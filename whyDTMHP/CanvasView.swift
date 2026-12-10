@@ -18,13 +18,18 @@ class CanvasView: NSView {
     private let pasteboard: NSPasteboard?
     private var pointerDrag: PointerDrag?
     private var selectionObservation: AnyCancellable?
+    private var sizeObservation: AnyCancellable?
     private var windowObservation: AnyCancellable?
     private var viewport = CanvasViewport() {
         didSet {
-            if oldValue != viewport { needsDisplay = true }
+            guard oldValue != viewport else { return }
+            needsDisplay = true
+            window?.invalidateCursorRects(for: self)
         }
     }
     private var spaceHeld = false
+    private var pointerLocation: NSPoint?
+    private var shownSizeOutline: CGRect?
 
     init(canvas: Canvas, toolState: ToolState, pasteboard: NSPasteboard? = nil) {
         self.canvas = canvas
@@ -35,8 +40,17 @@ class CanvasView: NSView {
         registerForDraggedTypes(ImagePasteboard.dropTypes)
         canvas.onInvalidate = { [weak self] in self?.invalidateBitmapRect($0) }
         selectionObservation = toolState.$currentTool.sink { [weak self] _ in
-            self?.needsDisplay = true
+            guard let self else { return }
+            needsDisplay = true
+            window?.invalidateCursorRects(for: self)
         }
+        sizeObservation = toolState.$size.sink { [weak self] size in
+            self?.invalidateSizeOutline(size: size)
+        }
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self
+        ))
     }
 
     @available(*, unavailable)
@@ -157,10 +171,23 @@ class CanvasView: NSView {
         super.keyUp(with: event)
     }
 
+    override func mouseEntered(with event: NSEvent) {
+        movePointer(to: viewPoint(for: event))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        movePointer(to: viewPoint(for: event))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        movePointer(to: nil)
+    }
+
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         guard pointerDrag == nil else { return }
         let location = viewPoint(for: event)
+        movePointer(to: location)
         if spaceHeld {
             pointerDrag = PointerDrag(location: location, route: .pan)
             updatePanCursor()
@@ -181,6 +208,7 @@ class CanvasView: NSView {
         guard let drag = pointerDrag else { return }
         let point = viewPoint(for: event)
         pointerDrag?.location = point
+        movePointer(to: point)
         switch drag.route {
         case .workspace:
             break
@@ -214,7 +242,10 @@ class CanvasView: NSView {
         super.viewDidMoveToWindow()
         windowObservation = window.map { window in
             NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification, object: window)
-                .sink { [weak self] _ in self?.resetInput() }
+                .sink { [weak self] _ in
+                    self?.resetInput()
+                    self?.movePointer(to: nil)
+                }
         }
     }
 
@@ -226,7 +257,19 @@ class CanvasView: NSView {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        if let panCursor { addCursorRect(visibleRect, cursor: panCursor) }
+        if let panCursor {
+            addCursorRect(visibleRect, cursor: panCursor)
+        } else if let toolCursor {
+            addCursorRect(canvas.bounds.applying(viewport.bitmapToView).intersection(visibleRect), cursor: toolCursor)
+        }
+    }
+
+    private var toolCursor: NSCursor? {
+        switch toolState.currentTool?.pointerStyle {
+        case .crosshair: .crosshair
+        case .iBeam: .iBeam
+        case .arrow, .sizeOutline, nil: nil
+        }
     }
 
     private var panCursor: NSCursor? {
@@ -236,12 +279,34 @@ class CanvasView: NSView {
     }
 
     private func updatePanCursor() {
+        invalidateSizeOutline(size: toolState.size)
         guard let window else { return }
         window.invalidateCursorRects(for: self)
         let pointer = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         if window.isKeyWindow, visibleRect.contains(pointer) || panCursor == .closedHand {
             (panCursor ?? .arrow).set()
         }
+    }
+
+    private func movePointer(to location: NSPoint?) {
+        pointerLocation = location
+        invalidateSizeOutline(size: toolState.size)
+    }
+
+    /// Takes the size explicitly because `$size` publishes before the stored value changes.
+    private func sizeOutline(size: Int) -> CGRect? {
+        guard let pointerLocation, toolState.currentTool?.pointerStyle == .sizeOutline, panCursor == nil,
+              canvas.bounds.contains(canvasPoint(for: pointerLocation)) else { return nil }
+        return SizeOutline.rect(around: pointerLocation, size: size, scale: viewport.scale)
+    }
+
+    private func invalidateSizeOutline(size: Int) {
+        let next = sizeOutline(size: size)
+        guard next != shownSizeOutline else { return }
+        for rect in [shownSizeOutline, next].compactMap({ $0 }) {
+            setNeedsDisplay(rect.insetBy(dx: -1, dy: -1))
+        }
+        shownSizeOutline = next
     }
 
     private func resetInput() {
@@ -297,6 +362,11 @@ class CanvasView: NSView {
         context.clip(to: canvas.bounds)
         toolState.currentTool?.drawOverlay(in: context)
         context.restoreGState()
+
+        shownSizeOutline = sizeOutline(size: toolState.size)
+        if let shownSizeOutline, shownSizeOutline.intersects(dirtyRect) {
+            SizeOutline.draw(in: shownSizeOutline, context: context, pixel: Chrome.pixel(in: self).width)
+        }
     }
 
     private func drawBitmap(_ image: CGImage, in dirtyRect: NSRect, context: CGContext) {

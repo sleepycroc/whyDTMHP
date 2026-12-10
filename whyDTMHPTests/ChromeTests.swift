@@ -103,17 +103,17 @@ final class ChromeTests: XCTestCase {
         let state = ToolState()
         state.primaryColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
         state.secondaryColor = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+        state.select(key: "b")
         let status = StatusBar(state: state)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 28),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Chrome.minimumContentSize.width, height: 28),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = status
-        let sizeRect = NSRect(x: 58, y: 4, width: 72, height: 20)
+        status.layoutSubtreeIfNeeded()
+        let sizeRect = status.sizeControl.frame
         let sizeOne = try render(status, rect: sizeRect)
-        status.needsDisplay = false
 
         state.size = 48
 
-        XCTAssertTrue(status.needsDisplay)
         let red = try sample(status, x: 17, y: 14)
         let blue = try sample(status, x: 41, y: 14)
         XCTAssertGreaterThan(red[0] - max(red[1], red[2]), 150)

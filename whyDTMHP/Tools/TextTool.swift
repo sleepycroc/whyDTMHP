@@ -11,6 +11,8 @@ final class TextTool: Tool {
     let key: Character = "t"
     let symbolName = "textformat"
     let name = "Text"
+    let sizeUnit: ToolSizeUnit? = .points
+    let pointerStyle = ToolPointerStyle.iBeam
 
     private var draft: Draft?
     private weak var state: ToolState?
@@ -94,8 +96,7 @@ final class TextTool: Tool {
         private let baseline: CGPoint
 
         init(_ draft: Draft, state: ToolState) {
-            // The default size (1) still yields readable text; each size step adds a point.
-            let font = NSFont.systemFont(ofSize: CGFloat(max(1, state.size)) + 11)
+            let font = NSFont.systemFont(ofSize: CGFloat(state.textSize))
             color = state.primaryColor.cgColor
             let attributed = NSAttributedString(string: draft.text, attributes: [
                 .font: font,

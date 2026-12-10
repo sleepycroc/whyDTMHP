@@ -76,7 +76,7 @@ final class TextToolTests: XCTestCase {
         try fixture.type("H")
         let small = try inkBounds(in: fixture.render(), redOnly: true)
 
-        fixture.state.size = 20
+        fixture.state.textSize = 32
         try fixture.type("H")
 
         let large = try inkBounds(in: fixture.render(), redOnly: true)

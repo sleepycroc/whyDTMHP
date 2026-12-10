@@ -34,6 +34,7 @@ final class ColorSizeControlsTests: XCTestCase {
     func testSizeShortcutsStepAndClampAtOneAndOneHundred() throws {
         let state = ToolState()
         let canvas = CanvasView(canvas: Canvas(), toolState: state)
+        canvas.keyDown(with: try keyEvent("B"))
         let steps = [(1, "[", 1), (2, "[", 1), (99, "]", 100), (100, "]", 100)]
 
         for (initial, key, expected) in steps {
