@@ -56,7 +56,7 @@ final class ChromeTests: XCTestCase {
         XCTAssertTrue(state.select(key: "r"))
         toolbar.layoutSubtreeIfNeeded()
 
-        XCTAssertTrue(toolbar.subviews.contains { $0 is ShapeFillButton })
+        XCTAssertTrue(toolbar.subviews.contains { $0 is ShapeFillOptions })
         let bitmap = try render(toolbar, rect: toolbar.bounds)
         let scale = CGFloat(bitmap.pixelsWide) / toolbar.bounds.width
         let buttons = toolbar.subviews.compactMap { $0 as? ToolButton }

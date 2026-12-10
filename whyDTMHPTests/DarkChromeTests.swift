@@ -41,7 +41,8 @@ extension ChromeTests {
         let toolbar = try XCTUnwrap(view.subviews.compactMap { $0 as? ToolBar }.first)
         let status = try XCTUnwrap(view.subviews.compactMap { $0 as? StatusBar }.first)
         let selected = try XCTUnwrap(toolbar.subviews.compactMap { $0 as? ToolButton }.first { $0.state == .on })
-        let shapeFill = try XCTUnwrap(toolbar.subviews.compactMap { $0 as? ShapeFillButton }.first)
+        let options = try XCTUnwrap(toolbar.subviews.compactMap { $0 as? ShapeFillOptions }.first)
+        let shapeFill = try XCTUnwrap(options.subviews.compactMap { $0 as? ShapeFillButton }.first { !$0.isInverted })
         let swatches = status.paletteSlot.subviews
         let wells = status.subviews.compactMap { $0 as? StatusColorWell }
         let primaryWell = try XCTUnwrap(wells.first { $0.accessibilityLabel() == "Primary color" })

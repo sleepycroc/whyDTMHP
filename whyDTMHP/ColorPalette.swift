@@ -39,7 +39,7 @@ final class PaletteButton: NSButton {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        drawColorSwatch(color, in: self, outlined: isHighlighted || window?.firstResponder === self)
+        drawColorSwatch(color, in: bounds, of: self, outlined: isHighlighted || window?.firstResponder === self)
     }
 }
 
@@ -66,18 +66,18 @@ final class StatusColorWell: NSColorWell {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        drawColorSwatch(color, in: self, outlined: isActive)
+        drawColorSwatch(color, in: bounds, of: self, outlined: isActive)
     }
 }
 
 @MainActor
-private func drawColorSwatch(_ color: NSColor, in view: NSView, outlined: Bool) {
+func drawColorSwatch(_ color: NSColor, in rect: NSRect, of view: NSView, outlined: Bool) {
     let pixel = Chrome.pixel(in: view)
     let border: CGFloat = outlined ? 2 : 1
     Chrome.ink.setFill()
-    view.bounds.fill()
+    rect.fill()
     NSColor.white.setFill()
-    let interior = view.bounds.insetBy(dx: border * pixel.width, dy: border * pixel.height)
+    let interior = rect.insetBy(dx: border * pixel.width, dy: border * pixel.height)
     interior.fill()
     color.setFill()
     interior.fill()

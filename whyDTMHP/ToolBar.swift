@@ -72,8 +72,22 @@ final class ToolBar: NSView {
     }
 }
 
-final class ToolButton: NSButton {
+final class ToolButton: SymbolButton {
     let tool: any Tool
+
+    init(tool: any Tool) {
+        self.tool = tool
+        super.init(symbolName: tool.symbolName, label: tool.name)
+        toolTip = "\(tool.name) (\(tool.key.uppercased()))"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("ToolButton requires a tool")
+    }
+}
+
+class SymbolButton: NSButton {
     private let symbol: NSImage?
     var isInverted = false {
         didSet {
@@ -82,20 +96,19 @@ final class ToolButton: NSButton {
         }
     }
 
-    init(tool: any Tool) {
-        self.tool = tool
-        symbol = NSImage(systemSymbolName: tool.symbolName, accessibilityDescription: tool.name)?
+    init(symbolName: String, label: String) {
+        symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: label)?
             .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
         super.init(frame: .zero)
         clipsToBounds = true
         isBordered = false
-        setAccessibilityLabel(tool.name)
-        toolTip = "\(tool.name) (\(tool.key.uppercased()))"
+        focusRingType = .none
+        setAccessibilityLabel(label)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("ToolButton requires a tool")
+        fatalError("SymbolButton requires a symbol")
     }
 
     override func draw(_ dirtyRect: NSRect) {

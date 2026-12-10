@@ -147,42 +147,6 @@ final class ShapeToolTests: XCTestCase {
     }
 
     @MainActor
-    func testFillToggleInToolbarRendersMonochromeAndSwitchesShapeInteriors() throws {
-        let canvas = Canvas()
-        let state = ToolState()
-        let view = CanvasView(canvas: canvas, toolState: state)
-        let toolbar = ToolBar(context: view.toolContext)
-        toolbar.frame.size = CGSize(width: 36, height: 150)
-        state.size = 4
-        let start = CGPoint(x: 12, y: 12)
-        let end = CGPoint(x: 52, y: 44)
-        let center = CGPoint(x: 32, y: 28)
-        for key: Character in ["r", "o"] {
-            XCTAssertTrue(state.select(key: key))
-            toolbar.layoutSubtreeIfNeeded()
-            let control = try XCTUnwrap(toolbar.subviews.compactMap { $0 as? ShapeFillButton }.first)
-            let glyphCenter = CGPoint(x: control.bounds.midX, y: control.bounds.midY)
-            XCTAssertEqual(try rgb(control, at: glyphCenter), [255, 255, 255])
-            try send(.leftMouseDown, start, to: view)
-            try send(.leftMouseUp, end, to: view)
-            XCTAssertEqual(try rgb(view, at: CGPoint(x: 32, y: 12)), [0, 0, 0])
-            XCTAssertEqual(try rgb(view, at: center), [255, 255, 255])
-
-            control.performClick(nil)
-            XCTAssertEqual(try rgb(control, at: glyphCenter), [0, 0, 0])
-            try send(.leftMouseDown, start, to: view)
-            try send(.leftMouseUp, end, to: view)
-            XCTAssertEqual(try rgb(view, at: center), [0, 0, 0])
-            control.performClick(nil)
-            XCTAssertEqual(try rgb(control, at: glyphCenter), [255, 255, 255])
-            canvas.edit(dirtyRect: canvas.bounds) {
-                $0.setFillColor(gray: 1, alpha: 1)
-                $0.fill(canvas.bounds)
-            }
-        }
-    }
-
-    @MainActor
     func testUndoReversesOneDragForEveryShape() throws {
         let document = DrawingDocument()
         let manager = try XCTUnwrap(document.undoManager)

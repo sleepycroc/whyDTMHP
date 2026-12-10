@@ -37,6 +37,13 @@ final class FreehandTool: Tool {
         }
     }
 
+    func optionsView(_ context: ToolContext) -> NSView? {
+        switch kind {
+        case .pencil, .brush: nil
+        case .eraser: EraserOptions(state: context.state)
+        }
+    }
+
     func mouseDown(_ event: ToolEvent, _ context: ToolContext) {
         previousPoint = nil
         extend(to: event.point, in: context)
