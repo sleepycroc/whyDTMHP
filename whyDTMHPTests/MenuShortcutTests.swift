@@ -29,6 +29,22 @@ final class MenuShortcutTests: XCTestCase {
     }
 
     @MainActor
+    func testActualSizeKeepsTheCanvasInPlaceWhenTheWindowResizes() throws {
+        let (document, window, canvas) = try openDocument()
+        defer { close(document) }
+        let corner = canvas.convert(NSPoint(x: 0, y: 0), from: nil)
+        let placed = canvas.canvasPoint(for: corner)
+
+        NSApp.sendEvent(try key("1", keyCode: 18, modifiers: [.command], in: window))
+        let content = try XCTUnwrap(window.contentView)
+        window.setContentSize(NSSize(width: content.frame.width + 200, height: content.frame.height + 120))
+        content.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(scale(of: canvas), 1, accuracy: 0.0001)
+        XCTAssertEqual(canvas.canvasPoint(for: corner), placed, "Actual Size counts as navigation")
+    }
+
+    @MainActor
     func testToolsMenuShowsEachKeyChecksCurrentToolAndRunsCommands() throws {
         let tools = try toolsMenu()
         let toolItems = tools.items.prefix { !$0.isSeparatorItem }
@@ -77,7 +93,7 @@ final class MenuShortcutTests: XCTestCase {
         NSApp.sendEvent(try key("t", keyCode: 17, in: window))
         XCTAssertEqual(state.currentTool?.name, "Text")
         // The window lacks window-server key status, so AppKit would treat a sent click as an activation click.
-        let point = canvas.convert(NSPoint(x: 4, y: 4), to: nil)
+        let point = canvas.convert(NSPoint(x: canvas.bounds.midX, y: canvas.bounds.midY), to: nil)
         canvas.mouseDown(with: try click(.leftMouseDown, at: point, in: window))
         canvas.mouseUp(with: try click(.leftMouseUp, at: point, in: window))
         let blank = try XCTUnwrap(document.canvas.image.dataProvider?.data) as Data

@@ -33,6 +33,7 @@ struct CanvasViewport: Equatable {
     }
 
     mutating func showActualSize(around anchor: CGPoint) {
+        isNavigated = true
         setScale(1, around: anchor)
     }
 
