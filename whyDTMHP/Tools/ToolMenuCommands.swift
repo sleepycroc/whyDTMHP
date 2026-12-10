@@ -9,7 +9,7 @@ extension CanvasView {
 
     func validateToolItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         if let menuItem = item as? NSMenuItem {
-            let current = toolContext.state.currentTool?.key.lowercased()
+            let current = toolContext.state.currentTool.map { String($0.key) }
             menuItem.state = current == menuItem.keyEquivalent ? .on : .off
         }
         return true
