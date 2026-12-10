@@ -20,6 +20,10 @@ final class DocumentView: NSView {
         fatalError("DocumentView requires a canvas and tool state")
     }
 
+    @objc func showColors(_ sender: Any?) {
+        statusBar.showPrimaryColorPanel()
+    }
+
     override func layout() {
         super.layout()
         let workHeight = max(0, bounds.height - Chrome.statusBarHeight)

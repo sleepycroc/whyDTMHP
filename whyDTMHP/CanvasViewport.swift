@@ -32,6 +32,11 @@ struct CanvasViewport: Equatable {
         if let next { setScale(next, around: anchor) }
     }
 
+    mutating func showActualSize(around anchor: CGPoint) {
+        isNavigated = true
+        setScale(1, around: anchor)
+    }
+
     mutating func magnify(by amount: CGFloat, around anchor: CGPoint) {
         isNavigated = true
         let minimum = min(scale, Self.minimumScale)
