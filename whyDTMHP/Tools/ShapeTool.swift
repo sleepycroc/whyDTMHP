@@ -97,7 +97,7 @@ final class ShapeTool: Tool {
     func optionsView(_ context: ToolContext) -> NSView? {
         switch kind {
         case .line: nil
-        case .rectangle, .ellipse: ShapeFillButton(state: context.state)
+        case .rectangle, .ellipse: ShapeFillOptions(state: context.state, symbolName: symbolName)
         }
     }
 

@@ -6,6 +6,7 @@ final class ToolBar: NSView {
     private let buttons: [ToolButton]
     private var optionsView: NSView?
     private var optionsTool: (any Tool)?
+    private var optionsDividerY: CGFloat?
     private var selectionObservation: AnyCancellable?
 
     init(context: ToolContext) {
@@ -46,9 +47,14 @@ final class ToolBar: NSView {
             optionsView = optionsTool?.optionsView(context)
             if let optionsView { addSubview(optionsView) }
         }
+        let dividerY = optionsView.map { _ in y }
         if let optionsView {
             let height = max(optionsView.frame.height, optionsView.fittingSize.height)
-            optionsView.frame = NSRect(x: inset, y: y, width: side, height: height)
+            optionsView.frame = NSRect(x: inset, y: y + Chrome.optionsDividerGap, width: side, height: height)
+        }
+        if optionsDividerY != dividerY {
+            optionsDividerY = dividerY
+            needsDisplay = true
         }
     }
 
@@ -58,6 +64,11 @@ final class ToolBar: NSView {
         let pixel = Chrome.pixel(in: self).width
         Chrome.divider.setFill()
         NSRect(x: bounds.maxX - pixel, y: bounds.minY, width: pixel, height: bounds.height).fill()
+        if let optionsDividerY {
+            // Sets the options block apart so a selected option does not read as another selected tool.
+            let height = Chrome.pixel(in: self).height
+            NSRect(x: Chrome.toolButtonInset, y: optionsDividerY, width: Chrome.toolButtonSize, height: height).fill()
+        }
     }
 
     @objc private func selectTool(_ sender: ToolButton) {
@@ -72,8 +83,22 @@ final class ToolBar: NSView {
     }
 }
 
-final class ToolButton: NSButton {
+final class ToolButton: SymbolButton {
     let tool: any Tool
+
+    init(tool: any Tool) {
+        self.tool = tool
+        super.init(symbolName: tool.symbolName, label: tool.name)
+        toolTip = "\(tool.name) (\(tool.key.uppercased()))"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("ToolButton requires a tool")
+    }
+}
+
+class SymbolButton: NSButton {
     private let symbol: NSImage?
     var isInverted = false {
         didSet {
@@ -82,20 +107,19 @@ final class ToolButton: NSButton {
         }
     }
 
-    init(tool: any Tool) {
-        self.tool = tool
-        symbol = NSImage(systemSymbolName: tool.symbolName, accessibilityDescription: tool.name)?
+    init(symbolName: String, label: String) {
+        symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: label)?
             .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
         super.init(frame: .zero)
         clipsToBounds = true
         isBordered = false
-        setAccessibilityLabel(tool.name)
-        toolTip = "\(tool.name) (\(tool.key.uppercased()))"
+        focusRingType = .none
+        setAccessibilityLabel(label)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("ToolButton requires a tool")
+        fatalError("SymbolButton requires a symbol")
     }
 
     override func draw(_ dirtyRect: NSRect) {
