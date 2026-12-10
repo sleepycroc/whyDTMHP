@@ -170,11 +170,15 @@ final class ChromeTests: XCTestCase {
         let statusBar = try XCTUnwrap(view.subviews.compactMap { $0 as? StatusBar }.first)
         XCTAssertEqual(toolBar.frame, NSRect(x: 0, y: 28, width: 36, height: 700))
         XCTAssertEqual(statusBar.frame, NSRect(x: 0, y: 0, width: 936, height: 28))
-        let workspace = try sample(view.canvasView, x: 830, y: 30)
+        func sampleBitmap(x: CGFloat, y: CGFloat) throws -> [Int] {
+            let point = view.canvasView.viewPoint(forCanvasPoint: CGPoint(x: x, y: y))
+            return try sample(view.canvasView, x: Int(point.x), y: Int(point.y))
+        }
+        let workspace = try sampleBitmap(x: 830, y: 30)
         XCTAssertTrue((225...250).contains(workspace[0]), "Past the bitmap is light gray: \(workspace)")
         XCTAssertEqual(workspace, [workspace[0], workspace[0], workspace[0], 255])
-        XCTAssertEqual(try sample(view.canvasView, x: 100, y: 630), workspace)
-        XCTAssertEqual(try sample(view.canvasView, x: 100, y: 30), [255, 255, 255, 255])
+        XCTAssertEqual(try sampleBitmap(x: 100, y: 630), workspace)
+        XCTAssertEqual(try sampleBitmap(x: 100, y: 30), [255, 255, 255, 255])
         // Exactly one backing row/column, including on Retina.
         let statusPixels = try render(statusBar, rect: statusBar.bounds)
         let toolbarPixels = try render(toolBar, rect: toolBar.bounds)

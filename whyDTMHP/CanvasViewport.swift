@@ -3,6 +3,8 @@ import CoreGraphics
 struct CanvasViewport: Equatable {
     private(set) var scale: CGFloat = 1
     private(set) var origin: CGPoint = .zero
+    /// Set by any zoom or pan; until then `place` keeps the bitmap centered in the view.
+    private(set) var isNavigated = false
 
     private static let minimumScale: CGFloat = 0.125
     private static let maximumScale: CGFloat = 32
@@ -17,11 +19,13 @@ struct CanvasViewport: Equatable {
     }
 
     mutating func pan(by delta: CGVector) {
+        isNavigated = true
         origin.x += delta.dx
         origin.y += delta.dy
     }
 
     mutating func step(inward: Bool, around anchor: CGPoint) {
+        isNavigated = true
         let next = inward
             ? Self.steps.first { $0 > scale }
             : Self.steps.last { $0 < scale }
@@ -29,16 +33,34 @@ struct CanvasViewport: Equatable {
     }
 
     mutating func magnify(by amount: CGFloat, around anchor: CGPoint) {
+        isNavigated = true
         let minimum = min(scale, Self.minimumScale)
         let next = max(minimum, min(Self.maximumScale, scale * (1 + amount)))
         setScale(next, around: anchor)
     }
 
     mutating func fit(_ bitmap: CGRect, in bounds: CGRect) {
-        guard !bounds.isEmpty else { return }
+        isNavigated = true
+        center(bitmap, in: bounds, at: Self.fittingScale(of: bitmap, in: bounds))
+    }
+
+    /// Initial placement: 100% when the bitmap fits the view, otherwise fit, always centered.
+    mutating func place(_ bitmap: CGRect, in bounds: CGRect) {
+        guard !isNavigated else { return }
+        center(bitmap, in: bounds, at: min(1, Self.fittingScale(of: bitmap, in: bounds)))
+    }
+
+    private static func fittingScale(of bitmap: CGRect, in bounds: CGRect) -> CGFloat {
         // Fit can go below the ordinary zoom limits for very large bitmaps.
-        scale = min(Self.maximumScale, bounds.width / bitmap.width, bounds.height / bitmap.height)
-        origin = CGPoint(x: bounds.midX - bitmap.midX * scale, y: bounds.midY - bitmap.midY * scale)
+        min(maximumScale, bounds.width / bitmap.width, bounds.height / bitmap.height)
+    }
+
+    private mutating func center(_ bitmap: CGRect, in bounds: CGRect, at next: CGFloat) {
+        guard !bounds.isEmpty else { return }
+        scale = next
+        // Whole-point offsets keep 100% pixels on the backing grid.
+        origin = CGPoint(x: (bounds.midX - bitmap.midX * scale).rounded(),
+                         y: (bounds.midY - bitmap.midY * scale).rounded())
     }
 
     private mutating func setScale(_ next: CGFloat, around anchor: CGPoint) {
