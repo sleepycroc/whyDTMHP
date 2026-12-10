@@ -130,6 +130,37 @@ final class SizeControlTests: XCTestCase {
     }
 
     @MainActor
+    func testOpenTextDraftResizesAsSoonAsTheStatusControlChangesTextSize() throws {
+        let fixture = try Fixture()
+        defer { fixture.document.close() }
+        let canvasView = fixture.view.canvasView
+        // Give the canvas its own layer so its pending redraw is observable; AppKit forwards dirty rects there.
+        canvasView.wantsLayer = true
+        let layer = try XCTUnwrap(canvasView.layer)
+        let probe = NSRect(x: 20, y: 20, width: 300, height: 120)
+        try fixture.press("t")
+        let location = canvasView.convert(CGPoint(x: 40, y: 40), to: nil)
+        canvasView.mouseDown(with: try fixture.mouse(.leftMouseDown, at: location))
+        canvasView.mouseUp(with: try fixture.mouse(.leftMouseUp, at: location))
+        try fixture.type("Hello")
+        // A display pass, as the run loop runs one; afterwards the canvas has nothing left to redraw.
+        layer.displayIfNeeded()
+        XCTAssertFalse(layer.needsDisplay())
+        let small = try XCTUnwrap(try fixture.ink(in: probe))
+
+        let slider = fixture.control.slider
+        slider.doubleValue = 40
+        XCTAssertTrue(slider.sendAction(slider.action, to: slider.target))
+
+        XCTAssertEqual(fixture.state.textSize, 40)
+        XCTAssertTrue(layer.needsDisplay(), "The next display pass redraws the draft without a keystroke")
+        let large = try XCTUnwrap(try fixture.ink(in: probe))
+        XCTAssertGreaterThan(large.height, small.height * 2, "Small: \(small), large: \(large)")
+        XCTAssertEqual(fixture.state.currentTool?.capturesKeyboard, true, "The draft stays open")
+        XCTAssertTrue(fixture.window.firstResponder === canvasView, "Typing still goes to the draft")
+    }
+
+    @MainActor
     func testSizeControlDrawsOnlyGraysInBothAppearances() throws {
         let fixture = try Fixture()
         defer { fixture.document.close() }
@@ -217,11 +248,18 @@ private struct Fixture {
         }.count
     }
 
+    func render(_ rect: NSRect) throws -> NSBitmapImageRep {
+        let bitmap = try XCTUnwrap(view.canvasView.bitmapImageRepForCachingDisplay(in: rect))
+        view.canvasView.cacheDisplay(in: rect, to: bitmap)
+        return bitmap
+    }
+
     /// Bounds, in canvas-view points, of dark pixels rendered inside `rect`.
     func ink(in rect: NSRect) throws -> CGRect? {
-        let canvasView = view.canvasView
-        let bitmap = try XCTUnwrap(canvasView.bitmapImageRepForCachingDisplay(in: rect))
-        canvasView.cacheDisplay(in: rect, to: bitmap)
+        try darkBounds(in: rect, from: render(rect))
+    }
+
+    private func darkBounds(in rect: NSRect, from bitmap: NSBitmapImageRep) throws -> CGRect? {
         let scale = CGFloat(bitmap.pixelsWide) / rect.width
         var bounds: CGRect?
         for y in 0..<bitmap.pixelsHigh {

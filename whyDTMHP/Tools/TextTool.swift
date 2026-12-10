@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CoreText
 
 @MainActor
@@ -17,6 +18,7 @@ final class TextTool: Tool {
     private var draft: Draft?
     private weak var state: ToolState?
     private var mouseGestureOpen = false
+    private var sizeObservation: AnyCancellable?
 
     var capturesKeyboard: Bool { draft != nil }
 
@@ -26,7 +28,19 @@ final class TextTool: Tool {
         commit(context)
         state = context.state
         draft = Draft(origin: event.point)
+        sizeObservation = context.state.$textSize.dropFirst().sink { [weak self] textSize in
+            self?.invalidateDraft(resizedTo: textSize, context)
+        }
         context.invalidateOverlay()
+    }
+
+    /// `$textSize` publishes before the stored value changes, so the state still holds the old size.
+    private func invalidateDraft(resizedTo textSize: Int, _ context: ToolContext) {
+        guard let draft else { return }
+        let color = context.state.primaryColor
+        for size in [context.state.textSize, textSize] {
+            context.invalidateOverlayRect(Line(draft, color: color, textSize: size).overlayBounds)
+        }
     }
 
     func mouseDragged(_ event: ToolEvent, _ context: ToolContext) {}
@@ -95,9 +109,15 @@ final class TextTool: Tool {
         private let glyphs: CTLine
         private let baseline: CGPoint
 
+        var overlayBounds: CGRect { inkBounds.union(caret).insetBy(dx: -1, dy: -1).integral }
+
         init(_ draft: Draft, state: ToolState) {
-            let font = NSFont.systemFont(ofSize: CGFloat(state.textSize))
-            color = state.primaryColor.cgColor
+            self.init(draft, color: state.primaryColor, textSize: state.textSize)
+        }
+
+        init(_ draft: Draft, color: NSColor, textSize: Int) {
+            let font = NSFont.systemFont(ofSize: CGFloat(textSize))
+            self.color = color.cgColor
             let attributed = NSAttributedString(string: draft.text, attributes: [
                 .font: font,
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): color
