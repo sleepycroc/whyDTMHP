@@ -31,12 +31,27 @@ enum AppMenus {
         image.addItem(withTitle: "Canvas Size…", action: #selector(DrawingDocument.resizeCanvas(_:)), keyEquivalent: "")
 
         let view = addMenu("View", to: mainMenu)
+        view.addItem(withTitle: "Zoom In", action: #selector(CanvasView.zoomIn(_:)), keyEquivalent: "+")
+        view.addItem(withTitle: "Zoom Out", action: #selector(CanvasView.zoomOut(_:)), keyEquivalent: "-")
+        view.addItem(withTitle: "Actual Size", action: #selector(CanvasView.zoomToActualSize(_:)), keyEquivalent: "1")
+        view.addItem(withTitle: "Zoom to Fit", action: #selector(CanvasView.zoomToFit(_:)), keyEquivalent: "0")
+        view.addItem(.separator())
         let fullScreen = view.addItem(
             withTitle: "Enter Full Screen",
             action: #selector(NSWindow.toggleFullScreen(_:)),
             keyEquivalent: "f"
         )
         fullScreen.keyEquivalentModifierMask = [.command, .control]
+
+        let tools = addMenu("Tools", to: mainMenu, as: DisplayOnlyKeyMenu.self)
+        for tool in ToolRegistry.all {
+            addSingleKeyItem(tool.name, key: tool.key, action: #selector(CanvasView.chooseTool(_:)), to: tools)
+        }
+        tools.addItem(.separator())
+        for (title, key) in [("Swap Colors", "x"), ("Bigger", "]"), ("Smaller", "[")] as [(String, Character)] {
+            addSingleKeyItem(title, key: key, action: #selector(CanvasView.applyColorSizeCommand(_:)), to: tools)
+        }
+        tools.addItem(withTitle: "Show Colors", action: #selector(DocumentView.showColors(_:)), keyEquivalent: "")
 
         let window = addMenu("Window", to: mainMenu)
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
@@ -48,11 +63,23 @@ enum AppMenus {
         app.windowsMenu = window
     }
 
-    private static func addMenu(_ title: String, to mainMenu: NSMenu) -> NSMenu {
+    private static func addSingleKeyItem(_ title: String, key: Character, action: Selector, to menu: NSMenu) {
+        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: String(key))
+        item.keyEquivalentModifierMask = []
+    }
+
+    private static func addMenu(_ title: String, to mainMenu: NSMenu, as type: NSMenu.Type = NSMenu.self) -> NSMenu {
         let item = NSMenuItem()
-        let menu = NSMenu(title: title)
+        let menu = type.init(title: title)
         item.submenu = menu
         mainMenu.addItem(item)
         return menu
     }
+}
+
+/// Shows its items' single keys but never matches them: CanvasView.keyDown stays the only path for
+/// single keys (it also resolves non-Latin input by physical key), so keys a focused view declines
+/// cannot fall through to the canvas behind a panel such as the color panel.
+private final class DisplayOnlyKeyMenu: NSMenu {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool { false }
 }

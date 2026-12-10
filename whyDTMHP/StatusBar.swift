@@ -77,6 +77,10 @@ final class StatusBar: NSView {
         NSRect(x: bounds.minX, y: bounds.maxY - pixel.height, width: bounds.width, height: pixel.height).fill()
     }
 
+    func showPrimaryColorPanel() {
+        _ = primaryWell.accessibilityPerformPress()
+    }
+
     @objc private func selectPaletteColor(_ sender: PaletteButton) {
         if currentModifierFlags().contains(.option) {
             state.secondaryColor = sender.color

@@ -34,6 +34,32 @@ final class TextToolTests: XCTestCase {
     }
 
     @MainActor
+    func testSwitchingToolsCommitsTheOpenDraftAsOneUndoStep() throws {
+        let fixture = try Fixture()
+        let original = try pixels(fixture.canvas.image)
+        let undo = try XCTUnwrap(fixture.document.undoManager)
+        // Without a draft, switching tools must not touch the canvas.
+        XCTAssertTrue(fixture.state.select(key: "b"))
+        XCTAssertTrue(fixture.state.select(key: "t"))
+        XCTAssertFalse(undo.canUndo)
+        try fixture.click(at: CGPoint(x: 20, y: 18))
+        try fixture.type("Draft")
+
+        // The tool bar and the Tools menu both switch through ToolState.select(key:).
+        XCTAssertTrue(fixture.state.select(key: "b"))
+
+        let ink = try inkBounds(in: NSBitmapImageRep(cgImage: fixture.canvas.image))
+        XCTAssertTrue(CGRect(x: 20, y: 18, width: 60, height: 25).contains(ink), "Ink: \(ink)")
+        XCTAssertGreaterThan(ink.width, 24)
+        XCTAssertEqual(undo.undoActionName, "Text")
+        XCTAssertTrue(fixture.state.select(key: "t"))
+        XCTAssertFalse(try XCTUnwrap(fixture.state.currentTool).capturesKeyboard, "The draft was closed")
+        undo.undo()
+        XCTAssertEqual(try pixels(fixture.canvas.image), original)
+        XCTAssertFalse(undo.canUndo)
+    }
+
+    @MainActor
     func testClickElsewhereCommitsWithinTheNewClickGroup() throws {
         let fixture = try Fixture()
         let original = try pixels(fixture.canvas.image)
