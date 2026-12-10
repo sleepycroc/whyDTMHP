@@ -50,6 +50,8 @@ extension CanvasView: NSUserInterfaceValidations {
             acceptsImageTransfer && !visibleRect.isEmpty && ImagePasteboard.containsImage(on: commandPasteboard)
         case #selector(selectAll(_:)):
             toolContext.state.registry.tools.contains { $0 is RectangleSelectionTool }
+        case #selector(chooseTool(_:)):
+            validateToolItem(item)
         default:
             true
         }

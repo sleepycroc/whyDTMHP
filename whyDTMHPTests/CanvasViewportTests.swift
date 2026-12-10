@@ -9,15 +9,15 @@ final class CanvasViewportTests: XCTestCase {
         let sample = NSPoint(x: 440, y: 380)
         XCTAssertEqual(view.canvasPoint(for: sample), CGPoint(x: 440, y: 380))
 
-        try shortcut("+", modifiers: [.command, .shift], on: view)
+        view.zoomIn(nil)
         XCTAssertEqual(view.canvasPoint(for: sample), CGPoint(x: 420, y: 340))
         let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
                                           wheelCount: 2, wheel1: 20, wheel2: -10, wheel3: 0))
         view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
         XCTAssertEqual(view.canvasPoint(for: sample), CGPoint(x: 425, y: 350))
 
-        try shortcut("-", on: view)
-        try shortcut("-", on: view)
+        view.zoomOut(nil)
+        view.zoomOut(nil)
         XCTAssertEqual(view.canvasPoint(for: sample), CGPoint(x: 485, y: 470))
     }
 
@@ -27,7 +27,7 @@ final class CanvasViewportTests: XCTestCase {
         view.setFrameSize(NSSize(width: 500, height: 300))
         try shortcut("=", on: view)
 
-        try shortcut("0", on: view)
+        view.zoomToFit(nil)
 
         XCTAssertEqual(view.canvasPoint(for: NSPoint(x: 50, y: 0)), .zero)
         XCTAssertEqual(view.canvasPoint(for: NSPoint(x: 450, y: 300)), CGPoint(x: 800, y: 600))

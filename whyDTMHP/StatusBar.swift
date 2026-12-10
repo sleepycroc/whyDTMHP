@@ -83,6 +83,10 @@ final class StatusBar: NSView {
                   withAttributes: attributes)
     }
 
+    func showPrimaryColorPanel() {
+        _ = primaryWell.accessibilityPerformPress()
+    }
+
     @objc private func selectPaletteColor(_ sender: PaletteButton) {
         if currentModifierFlags().contains(.option) {
             state.secondaryColor = sender.color

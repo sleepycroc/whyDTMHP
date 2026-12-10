@@ -74,19 +74,31 @@ class CanvasView: NSView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // The View menu owns the other zoom keys; its Cmd+ item does not match unshifted Cmd= on US layouts.
         let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
-        let center = NSPoint(x: bounds.midX, y: bounds.midY)
-        switch (event.charactersIgnoringModifiers, flags) {
-        case ("+", [.command]), ("+", [.command, .shift]), ("=", [.command]):
-            viewport.step(inward: true, around: center)
-        case ("-", [.command]):
-            viewport.step(inward: false, around: center)
-        case ("0", [.command]):
-            viewport.fit(canvas.bounds, in: bounds)
-        default:
+        guard event.charactersIgnoringModifiers == "=", flags == [.command] else {
             return super.performKeyEquivalent(with: event)
         }
+        zoomIn(nil)
         return true
+    }
+
+    private var center: NSPoint { NSPoint(x: bounds.midX, y: bounds.midY) }
+
+    @objc func zoomIn(_ sender: Any?) {
+        viewport.step(inward: true, around: center)
+    }
+
+    @objc func zoomOut(_ sender: Any?) {
+        viewport.step(inward: false, around: center)
+    }
+
+    @objc func zoomToActualSize(_ sender: Any?) {
+        viewport.showActualSize(around: center)
+    }
+
+    @objc func zoomToFit(_ sender: Any?) {
+        viewport.fit(canvas.bounds, in: bounds)
     }
 
     override func magnify(with event: NSEvent) {

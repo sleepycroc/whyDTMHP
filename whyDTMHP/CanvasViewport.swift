@@ -28,6 +28,10 @@ struct CanvasViewport: Equatable {
         if let next { setScale(next, around: anchor) }
     }
 
+    mutating func showActualSize(around anchor: CGPoint) {
+        setScale(1, around: anchor)
+    }
+
     mutating func magnify(by amount: CGFloat, around anchor: CGPoint) {
         let minimum = min(scale, Self.minimumScale)
         let next = max(minimum, min(Self.maximumScale, scale * (1 + amount)))
