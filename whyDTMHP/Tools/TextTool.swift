@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CoreText
 
 @MainActor
@@ -11,10 +12,15 @@ final class TextTool: Tool {
     let key: Character = "t"
     let symbolName = "textformat"
     let name = "Text"
+    let sizeUnit: ToolSizeUnit? = .points
+    let pointerStyle = ToolPointerStyle.iBeam
 
-    private var draft: Draft?
+    private var draft: Draft? {
+        didSet { if draft == nil { sizeObservation = nil } }
+    }
     private weak var state: ToolState?
     private var mouseGestureOpen = false
+    private var sizeObservation: AnyCancellable?
 
     var capturesKeyboard: Bool { draft != nil }
 
@@ -24,7 +30,20 @@ final class TextTool: Tool {
         commit(context)
         state = context.state
         draft = Draft(origin: event.point)
+        // The context holds the state and canvas strongly; the invalidation closure holds the view weakly.
+        let invalidate = context.invalidateOverlayRect
+        sizeObservation = context.state.$textSize.dropFirst().sink { [weak self] textSize in
+            self?.invalidateDraft(resizedTo: textSize, invalidate)
+        }
         context.invalidateOverlay()
+    }
+
+    /// `$textSize` publishes before the stored value changes, so the state still holds the old size.
+    private func invalidateDraft(resizedTo textSize: Int, _ invalidate: (CGRect) -> Void) {
+        guard let draft, let state else { return }
+        for size in [state.textSize, textSize] {
+            invalidate(Line(draft, color: state.primaryColor, textSize: size).overlayBounds)
+        }
     }
 
     func mouseDragged(_ event: ToolEvent, _ context: ToolContext) {}
@@ -93,10 +112,15 @@ final class TextTool: Tool {
         private let glyphs: CTLine
         private let baseline: CGPoint
 
+        var overlayBounds: CGRect { inkBounds.union(caret).insetBy(dx: -1, dy: -1).integral }
+
         init(_ draft: Draft, state: ToolState) {
-            // The default size (1) still yields readable text; each size step adds a point.
-            let font = NSFont.systemFont(ofSize: CGFloat(max(1, state.size)) + 11)
-            color = state.primaryColor.cgColor
+            self.init(draft, color: state.primaryColor, textSize: state.textSize)
+        }
+
+        init(_ draft: Draft, color: NSColor, textSize: Int) {
+            let font = NSFont.systemFont(ofSize: CGFloat(textSize))
+            self.color = color.cgColor
             let attributed = NSAttributedString(string: draft.text, attributes: [
                 .font: font,
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): color

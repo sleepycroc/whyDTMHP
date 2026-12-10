@@ -83,10 +83,11 @@ final class FreehandToolTests: XCTestCase {
     @MainActor
     func testOneUndoClearsEntireRenderedStroke() throws {
         let document = DrawingDocument()
+        let rect = NSRect(x: 0, y: 0, width: 32, height: 20)
+        try document.prepareNewCanvas(size: rect.size)
         let view = CanvasView(canvas: document.canvas, toolState: document.toolState)
         let manager = try XCTUnwrap(document.undoManager)
         XCTAssertTrue(document.toolState.select(key: "p"))
-        let rect = NSRect(x: 0, y: 0, width: 32, height: 20)
         let window = NSWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
 

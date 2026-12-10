@@ -52,7 +52,9 @@ extension ChromeTests {
             view.appearance = try XCTUnwrap(NSAppearance(named: appearance))
             let tools = try render(toolbar, rect: toolbar.bounds)
             let bar = try render(status, rect: status.bounds)
-            let workspace = try render(view.canvasView, rect: CGRect(x: 805, y: 0, width: 2, height: 2))
+            let workspace = try render(view.canvasView, rect: CGRect(
+                origin: view.canvasView.viewPoint(forCanvasPoint: CGPoint(x: 805, y: 0)), size: CGSize(width: 2, height: 2)
+            ))
             let ink = try render(selected, rect: selected.bounds)
             let option = try render(shapeFill, rect: shapeFill.bounds)
             let swatch = try XCTUnwrap(swatches.first)
@@ -64,7 +66,9 @@ extension ChromeTests {
                 rgba(workspace, x: 0, y: 0), rgba(ink, x: 0, y: 0),
                 rgba(option, x: 0, y: 0), rgba(border, x: 0, y: 0), rgba(well, x: 0, y: 0),
             ]
-            let art = try render(view.canvasView, rect: CGRect(x: 0, y: 0, width: 32, height: 32))
+            let art = try render(view.canvasView, rect: CGRect(
+                origin: view.canvasView.viewPoint(forCanvasPoint: .zero), size: CGSize(width: 32, height: 32)
+            ))
             let colors = try swatches.map {
                 let bitmap = try render($0, rect: $0.bounds)
                 return try rgba(bitmap, x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)

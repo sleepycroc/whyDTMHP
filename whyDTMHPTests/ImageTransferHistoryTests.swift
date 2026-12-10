@@ -138,7 +138,7 @@ final class ImageTransferHistoryTests: XCTestCase {
                 let url = folder.appending(path: "transfer.png")
                 try png.write(to: url)
                 XCTAssertTrue(pasteboard.writeObjects([url as NSURL]))
-                let drag = FileDrag(pasteboard: pasteboard, window: window, location: view.convert(.zero, to: nil))
+                let drag = FileDrag(pasteboard: pasteboard, window: window, location: view.convert(view.viewPoint(forCanvasPoint: .zero), to: nil))
                 XCTAssertEqual(view.draggingEntered(drag), .copy)
                 XCTAssertTrue(view.prepareForDragOperation(drag))
                 XCTAssertTrue(view.performDragOperation(drag))

@@ -20,12 +20,12 @@ enum Chrome {
     static let toolButtonInset: CGFloat = 4
     static let statusInset: CGFloat = 10
     static let swatchSize: CGFloat = 14
-    static let paletteStart: CGFloat = 130
+    static let paletteStart: CGFloat = 178
     static let optionsDividerGap: CGFloat = toolButtonInset
     // Reserve room for the complete v1 stack (ten tools, the options divider, two stacked options)
     // so registry additions do not change the window minimum.
     static let minimumContentSize = CGSize(
-        width: 280,
+        width: 320,
         height: statusBarHeight + 2 * toolButtonInset + 10 * (toolButtonSize + toolButtonInset)
             + optionsDividerGap + 2 * toolButtonSize
     )

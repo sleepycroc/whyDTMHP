@@ -37,6 +37,20 @@ final class FreehandTool: Tool {
         }
     }
 
+    var sizeUnit: ToolSizeUnit? {
+        switch kind {
+        case .pencil: nil
+        case .brush, .eraser: .pixels
+        }
+    }
+
+    var pointerStyle: ToolPointerStyle {
+        switch kind {
+        case .pencil: .arrow
+        case .brush, .eraser: .sizeOutline
+        }
+    }
+
     func optionsView(_ context: ToolContext) -> NSView? {
         switch kind {
         case .pencil, .brush: nil
