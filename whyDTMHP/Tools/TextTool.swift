@@ -16,11 +16,17 @@ final class TextTool: Tool {
     let pointerStyle = ToolPointerStyle.iBeam
 
     private var draft: Draft? {
-        didSet { if draft == nil { sizeObservation = nil } }
+        didSet {
+            if draft == nil {
+                sizeObservation = nil
+                toolObservation = nil
+            }
+        }
     }
     private weak var state: ToolState?
     private var mouseGestureOpen = false
     private var sizeObservation: AnyCancellable?
+    private var toolObservation: AnyCancellable?
 
     var capturesKeyboard: Bool { draft != nil }
 
@@ -35,6 +41,13 @@ final class TextTool: Tool {
         sizeObservation = context.state.$textSize.dropFirst().sink { [weak self] textSize in
             self?.invalidateDraft(resizedTo: textSize, invalidate)
         }
+        // Like a floating selection, an open draft is committed when another tool takes over.
+        toolObservation = context.state.$currentTool.dropFirst()
+            .sink { [weak self, weak canvas = context.canvas] next in
+                guard let self, let canvas, next !== self, let draft, let state else { return }
+                invalidate(Line(draft, state: state).overlayBounds)
+                commit(to: canvas)
+            }
         context.invalidateOverlay()
     }
 
@@ -91,17 +104,22 @@ final class TextTool: Tool {
     }
 
     private func commit(_ context: ToolContext) {
+        commit(to: context.canvas)
+    }
+
+    private func commit(to canvas: Canvas) {
         guard let draft else { return }
         self.draft = nil
-        let line = Line(draft, state: context.state)
-        let dirtyRect = line.inkBounds.intersection(context.canvas.bounds)
+        guard let state else { return }
+        let line = Line(draft, state: state)
+        let dirtyRect = line.inkBounds.intersection(canvas.bounds)
         guard !dirtyRect.isEmpty else { return }
 
-        // A click already owns a group in CanvasView; Return outside a gesture owns its own.
+        // A click already owns a group in CanvasView; Return or a tool switch outside a gesture owns its own.
         let ownsGroup = !mouseGestureOpen
-        if ownsGroup { context.canvas.beginGroup(name: name) }
-        defer { if ownsGroup { context.canvas.endGroup() } }
-        context.canvas.edit(dirtyRect: dirtyRect) { line.draw(in: $0) }
+        if ownsGroup { canvas.beginGroup(name: name) }
+        defer { if ownsGroup { canvas.endGroup() } }
+        canvas.edit(dirtyRect: dirtyRect) { line.draw(in: $0) }
     }
 
     @MainActor
