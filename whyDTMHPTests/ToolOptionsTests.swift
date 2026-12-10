@@ -51,7 +51,8 @@ extension ChromeTests {
         view.canvasView.keyDown(with: swap)
         XCTAssertEqual(try center(swatch), [0, 0, 0, 255], "X swaps black into the secondary color")
 
-        state.size = 6
+        // A wide dab keeps the hover size outline, drawn around the click point, away from the sampled pixel.
+        state.size = 16
         try drag(view.canvasView, from: CGPoint(x: 20, y: 20), to: CGPoint(x: 20, y: 20))
         XCTAssertEqual(try pixel(view.canvasView, at: CGPoint(x: 20, y: 20)), try center(swatch),
                        "The eraser paints the color the swatch shows")
