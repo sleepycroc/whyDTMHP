@@ -5,13 +5,16 @@ import XCTest
 final class CanvasSizingTests: XCTestCase {
     @MainActor
     func testNewMenuCreatesCleanWhiteCanvasAndRemembersAcceptedSize() throws {
-        let defaults = UserDefaults.standard
-        let key = "NewCanvasSize"
-        let saved = defaults.object(forKey: key)
-        defaults.removeObject(forKey: key)
-        defer { defaults.set(saved, forKey: key) }
+        let controller = try XCTUnwrap(NSDocumentController.shared as? DrawingDocumentController)
+        let suite = "whyDTMHPTests.CanvasSizing"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        controller.defaults = defaults
+        defer {
+            controller.defaults = .standard
+            defaults.removePersistentDomain(forName: suite)
+        }
 
-        let controller = NSDocumentController.shared
         let new = try menuItem("New", in: "File")
         XCTAssertEqual(new.keyEquivalent, "n")
         XCTAssertEqual(new.keyEquivalentModifierMask, [.command])

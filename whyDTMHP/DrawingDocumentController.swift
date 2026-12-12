@@ -3,8 +3,11 @@ import AppKit
 final class DrawingDocumentController: NSDocumentController {
     private static let newCanvasSizeKey = "NewCanvasSize"
 
+    /// Where the last accepted canvas size is remembered; tests swap in a private suite.
+    var defaults = UserDefaults.standard
+
     private var rememberedCanvasSize: CGSize {
-        if let saved = UserDefaults.standard.array(forKey: Self.newCanvasSizeKey) as? [Int], saved.count == 2 {
+        if let saved = defaults.array(forKey: Self.newCanvasSizeKey) as? [Int], saved.count == 2 {
             return CGSize(width: saved[0], height: saved[1])
         }
         return Canvas.defaultSize
@@ -42,7 +45,7 @@ final class DrawingDocumentController: NSDocumentController {
                 }
                 do {
                     try drawing.prepareNewCanvas(size: size)
-                    UserDefaults.standard.set([Int(size.width), Int(size.height)], forKey: Self.newCanvasSizeKey)
+                    self.defaults.set([Int(size.width), Int(size.height)], forKey: Self.newCanvasSizeKey)
                 } catch {
                     drawing.close()
                     self.presentError(error)
