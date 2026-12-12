@@ -5,11 +5,15 @@ import XCTest
 final class DocumentLaunchTests: XCTestCase {
     @MainActor
     func testReopenWithNoWindowsShowsReadyCanvasAndCommandNAsksForSize() throws {
-        let defaults = UserDefaults.standard
-        let key = "NewCanvasSize"
-        let saved = defaults.object(forKey: key)
-        defaults.set([123, 91], forKey: key)
-        defer { defaults.set(saved, forKey: key) }
+        let controller = try XCTUnwrap(NSDocumentController.shared as? DrawingDocumentController)
+        let suite = "whyDTMHPTests.DocumentLaunch"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set([123, 91], forKey: "NewCanvasSize")
+        controller.defaults = defaults
+        defer {
+            controller.defaults = .standard
+            defaults.removePersistentDomain(forName: suite)
+        }
 
         let ready = try reopenWithNoVisibleWindows()
         defer { ready.close() }
